@@ -1,0 +1,29 @@
+# Local only, never published: private sample calls and the local AI-agent setup.
+local/
+CLAUDE.md
+.claude/
+
+.env
+.env.*
+!.env.example
+__pycache__/
+node_modules/
+.venv/
+*.log
+.DS_Store
+.coverage
+.coverage.*
+coverage.json
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+*.egg-info/
+dist/
+
+# The CRM mock's runtime state, and a real manifest/recordings placed at the root.
+crm-mock/state.json
+crm-mock/*.tmp
+/manifest.json
+/recordings/

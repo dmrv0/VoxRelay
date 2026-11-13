@@ -1,0 +1,5 @@
+state.json
+__pycache__
+*.pyc
+README.md
+make_calendar.py

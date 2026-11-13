@@ -1,0 +1,26 @@
+# Keep secrets, history, the mock's source, private local files and caches out of the build
+# context. samples/ stays in: the test image carries the tracked sample recordings (under 1 MB).
+# crm-mock/ reaches the test container as a read-only bind mount instead.
+.env
+.env.*
+!.env.example
+.git
+.claude
+recordings/
+manifest.json
+crm-mock/
+local/
+docs/
+.venv
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.hypothesis
+.coverage
+.coverage.*
+coverage.json
+htmlcov
+*.egg-info
+dist
+.DS_Store

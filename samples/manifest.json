@@ -1,0 +1,66 @@
+{
+  "tenants": [
+    {
+      "id": "demo",
+      "name": "VoxRelay Demo"
+    }
+  ],
+  "recordings": [
+    {
+      "id": "call_001",
+      "tenant_id": "demo",
+      "file": "recordings/call_001.wav",
+      "language": "tr",
+      "channel": "phone",
+      "recorded_at": "2027-03-01T09:12:10+03:00"
+    },
+    {
+      "id": "call_002",
+      "tenant_id": "demo",
+      "file": "recordings/call_002.wav",
+      "language": "tr",
+      "channel": "phone",
+      "recorded_at": "2027-03-01T09:40:35+03:00"
+    },
+    {
+      "id": "call_003",
+      "tenant_id": "demo",
+      "file": "recordings/call_003.wav",
+      "language": "tr",
+      "channel": "phone",
+      "recorded_at": "2027-03-02T10:05:02+03:00"
+    },
+    {
+      "id": "call_004",
+      "tenant_id": "demo",
+      "file": "recordings/call_004.wav",
+      "language": "tr",
+      "channel": "phone",
+      "recorded_at": "2027-03-02T10:31:48+03:00"
+    },
+    {
+      "id": "call_005",
+      "tenant_id": "demo",
+      "file": "recordings/call_005.wav",
+      "language": "tr",
+      "channel": "phone",
+      "recorded_at": "2027-03-02T11:02:20+03:00"
+    },
+    {
+      "id": "call_006",
+      "tenant_id": "demo",
+      "file": "recordings/call_006.wav",
+      "language": "tr",
+      "channel": "phone",
+      "recorded_at": "2027-03-03T11:30:55+03:00"
+    },
+    {
+      "id": "call_007",
+      "tenant_id": "demo",
+      "file": "recordings/call_007.wav",
+      "language": "tr",
+      "channel": "phone",
+      "recorded_at": "2027-03-03T12:04:50+03:00"
+    }
+  ]
+}

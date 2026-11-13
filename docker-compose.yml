@@ -1,0 +1,299 @@
+# `docker compose up` needs no .env. The one-shot `secrets` service writes random database
+# passwords and the transcript key once, to three volumes: `secrets_admin` (all four secrets, for
+# postgres, migrate and tests), `secrets_app` (only APP_DB_PASSWORD and TRANSCRIPT_KEY, for ingest,
+# worker and cli) and `secrets_api` (only API_DB_PASSWORD, for the read API), so the superuser
+# password never reaches the containers that process recordings or face the network. Every service that needs secrets starts through scripts/with-secrets.sh, which fills a
+# secret the service declared but left empty from the file named by VOXRELAY_SECRETS_FILE. A non-empty
+# value from .env (scripts/init-env.sh, optional) or the shell wins, so an existing setup keeps its
+# credentials. Each service lists just the variables it needs.
+#
+# Input: MANIFEST_PATH (default ./samples/manifest.json) and RECORDINGS_DIR (default
+# ./samples/recordings) are bind-mounted read-only at /app/manifest.json and /app/recordings into
+# ingest, worker and cli. The manifest's `file` entries are `recordings/<name>.wav`, relative to
+# the manifest's directory inside the container. Unset or empty means the tracked samples.
+services:
+  secrets:
+    # One-shot: creates runtime.env on each of the three volumes if it does not exist (never replaces
+    # one, so passwords and the transcript key are stable across `up`s; a missing file is completed
+    # from the other). Root only to hand the files to uid 10001; capabilities: chown, fowner to
+    # hard-link a file it just handed over, and dac_read_search to read back the 0400 file of uid
+    # 10001 (to copy the app secrets). Prints no value.
+    build:
+      context: .
+      target: app
+    pull_policy: build
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, DAC_READ_SEARCH]
+    security_opt:
+      - no-new-privileges:true
+    command: ["python", "-m", "voxrelay.runtime_secrets"]
+    volumes:
+      - secrets_admin:/run/voxrelay-secrets-admin
+      - secrets_app:/run/voxrelay-secrets-app
+      - secrets_api:/run/voxrelay-secrets-api
+
+  postgres:
+    image: postgres:16
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    # The wrapper runs as root before the image's own entrypoint, so it can read the owner-only
+    # secrets file; an entrypoint override clears the image's default command, hence `command`.
+    entrypoint: ["sh", "/with-secrets.sh", "docker-entrypoint.sh"]
+    command: ["postgres"]
+    environment:
+      VOXRELAY_SECRETS_FILE: /run/voxrelay-secrets-admin/runtime.env
+      POSTGRES_DB: ${POSTGRES_DB:-voxrelay}
+      POSTGRES_USER: ${POSTGRES_USER:-voxrelay_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./scripts/with-secrets.sh:/with-secrets.sh:ro
+      - secrets_admin:/run/voxrelay-secrets-admin:ro
+    healthcheck:
+      # TCP on purpose: during first-time init the temporary server listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  crm-mock:
+    build: ./crm-mock
+    environment:
+      CHAOS: "1"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - crm_state:/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    # One-shot: creates the roles (passwords from env, SCRAM verifiers computed client-side) and
+    # applies migrations/*.sql as voxrelay_owner. Safe to re-run; concurrent runs serialise.
+    build:
+      context: .
+      target: app
+    pull_policy: build
+    depends_on:
+      postgres:
+        condition: service_healthy
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      VOXRELAY_SECRETS_FILE: /run/voxrelay-secrets-admin/runtime.env
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-voxrelay}
+      POSTGRES_USER: ${POSTGRES_USER:-voxrelay_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:-}
+    volumes:
+      - ./scripts/with-secrets.sh:/with-secrets.sh:ro
+      - secrets_admin:/run/voxrelay-secrets-admin:ro
+    entrypoint: ["sh", "/with-secrets.sh", "python", "-m", "voxrelay.db.migrate"]
+
+
+  ingest:
+    # One-shot: one `recordings` row per manifest entry (re-runs add nothing) plus the acme demo
+    # tenant. Runs as voxrelay_app: only the app credentials reach this container.
+    build:
+      context: .
+      target: app
+    pull_policy: build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      VOXRELAY_SECRETS_FILE: /run/voxrelay-secrets-app/runtime.env
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-voxrelay}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-}
+      # Only for `--seed-acme`: the acme demo transcripts are sealed before they are stored.
+      TRANSCRIPT_KEY: ${TRANSCRIPT_KEY:-}
+      TRANSCRIPT_KEY_ID: ${TRANSCRIPT_KEY_ID:-k1}
+    volumes:
+      - ${MANIFEST_PATH:-./samples/manifest.json}:/app/manifest.json:ro
+      - ${RECORDINGS_DIR:-./samples/recordings}:/app/recordings:ro
+      - ./scripts/with-secrets.sh:/with-secrets.sh:ro
+      - secrets_app:/run/voxrelay-secrets-app:ro
+    entrypoint: ["sh", "/with-secrets.sh"]
+    command: ["python", "-m", "voxrelay.cli", "ingest", "--seed-acme"]
+
+  worker:
+    # Runs every step (transcribe, mask, extract, crm_sync): `docker compose up` starts one,
+    # `docker compose up --scale worker=4` four; each claims jobs with SKIP LOCKED, so no
+    # recording is run twice at once. App role only: no admin or API database password, and the
+    # recordings are mounted read-only. STT_PROVIDER picks groq (default, needs GROQ_API_KEY in
+    # .env), local (rebuild with LOCAL_STT=1) or fake (offline demo; its transcripts are permanent).
+    # A missing key does not stop the worker: every job then fails visibly as `auth`.
+    build:
+      context: .
+      target: app
+      args:
+        LOCAL_STT: "${LOCAL_STT:-0}"
+    pull_policy: build
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      VOXRELAY_SECRETS_FILE: /run/voxrelay-secrets-app/runtime.env
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-voxrelay}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-}
+      TRANSCRIPT_KEY: ${TRANSCRIPT_KEY:-}
+      TRANSCRIPT_KEY_ID: ${TRANSCRIPT_KEY_ID:-k1}
+      STT_PROVIDER: ${STT_PROVIDER:-groq}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      STT_MODEL: ${STT_MODEL:-whisper-large-v3}
+      LOCAL_WHISPER_MODEL: ${LOCAL_WHISPER_MODEL:-small}
+      # LLM_PROVIDER picks groq (default, same GROQ_API_KEY), fake (offline demo: names from
+      # patterns only, and the masked text it stores is permanent) or demo (like fake, but every
+      # call gets the same next-week window and a synthetic complaint: for scripts/drills.sh).
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      LLM_NAME_MODEL: ${LLM_NAME_MODEL:-openai/gpt-oss-20b}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
+      CRM_BASE_URL: ${CRM_BASE_URL:-http://crm-mock:8080}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HF_HOME: /models/hf
+    volumes:
+      - ${RECORDINGS_DIR:-./samples/recordings}:/app/recordings:ro
+      - whisper_models:/models
+      - ./scripts/with-secrets.sh:/with-secrets.sh:ro
+      - secrets_app:/run/voxrelay-secrets-app:ro
+    entrypoint: ["sh", "/with-secrets.sh"]
+    command: ["python", "-m", "voxrelay.cli", "worker"]
+    # SIGTERM lets the step in progress finish (a Groq call usually takes seconds). If it takes
+    # longer, SIGKILL follows and lease expiry hands the job to another worker (one repeated call).
+    stop_grace_period: 60s
+    # A worker that died on a database blip comes back; `docker compose stop` / `kill` still work.
+    restart: unless-stopped
+
+  api:
+    # The read-only, tenant-scoped HTTP API (Task 7.1): logs in as voxrelay_api and sees only the
+    # masked columns the migrations grant it. Bound to loopback; a Bearer key from
+    # `cli create-api-key` names the tenant. Only the API password reaches this container (own
+    # secrets volume): no superuser, app or transcript secret, no audio, no CRM or LLM settings.
+    # --no-access-log: the app logs one `api.request` event per request instead (no raw paths).
+    build:
+      context: .
+      target: app
+    pull_policy: build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      VOXRELAY_SECRETS_FILE: /run/voxrelay-secrets-api/runtime.env
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-voxrelay}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ./scripts/with-secrets.sh:/with-secrets.sh:ro
+      - secrets_api:/run/voxrelay-secrets-api:ro
+    # Nothing to escalate to: no capabilities, no setuid gain.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["sh", "/with-secrets.sh"]
+    command: ["uvicorn", "voxrelay.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  cli:
+    # Opt-in operator commands: `docker compose run --rm -T --quiet-build cli create-api-key demo`.
+    # The key is printed once on stdout; the database keeps only its SHA-256. Keep both flags:
+    # -T (no TTY; a TTY merges the stderr JSON logs into stdout and turns newlines into CRLF) and
+    # --quiet-build (with pull_policy: build, compose prints build progress on stdout too).
+    build:
+      context: .
+      target: app
+    pull_policy: build
+    profiles: ["cli"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      VOXRELAY_SECRETS_FILE: /run/voxrelay-secrets-app/runtime.env
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-voxrelay}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-}
+    volumes:
+      - ${MANIFEST_PATH:-./samples/manifest.json}:/app/manifest.json:ro
+      - ${RECORDINGS_DIR:-./samples/recordings}:/app/recordings:ro
+      - ./scripts/with-secrets.sh:/with-secrets.sh:ro
+      - secrets_app:/run/voxrelay-secrets-app:ro
+    entrypoint: ["sh", "/with-secrets.sh", "python", "-m", "voxrelay.cli"]
+
+  tests:
+    build:
+      context: .
+      target: test
+      args:
+        LOCAL_STT: "${LOCAL_STT:-0}"
+    # Rebuild on every run (cached layers make this fast) so the image never holds stale code.
+    pull_policy: build
+    profiles: ["test"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      VOXRELAY_SECRETS_FILE: /run/voxrelay-secrets-admin/runtime.env
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-voxrelay}
+      POSTGRES_USER: ${POSTGRES_USER:-voxrelay_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:-}
+    volumes:
+      - ./scripts/with-secrets.sh:/with-secrets.sh:ro
+      - secrets_admin:/run/voxrelay-secrets-admin:ro
+      # No manifest or recordings mount: the suite pins the tracked `samples/` (copied into the
+      # image), so it passes whatever MANIFEST_PATH / RECORDINGS_DIR the stack runs with.
+      # The mock's source and calendar, read-only: FakeCrm's conformance test runs the real server.
+      - ./crm-mock:/app/crm-mock:ro
+    entrypoint: ["sh", "/with-secrets.sh"]
+    command: ["bash", "scripts/ci.sh"]
+
+volumes:
+  pg_data:
+  crm_state:
+  whisper_models:
+  secrets_admin:
+  secrets_app:
+  secrets_api:
