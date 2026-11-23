@@ -13,11 +13,11 @@ Numbers dictated in pieces (`beş yüz otuz iki yüz on iki. Evet. otuz dört el
 short digit groups. Groups separated by at most three filler tokens are one cluster, judged as a
 whole; the validators run on it too. A second, stricter join crosses up to three short words of any
 kind (`532. Aldım. 212. Aldım. 34 56`) but only when the digits then form a valid phone, TCKN, IBAN
-or card number (`voxrelay.pii.pieces`). Clock times, numeric dates, day lists before a month and
-amounts before a currency word are never digits for this rule, so a booking phrase or a price
-near a keyword is left alone. The same holds for everything inside a protected booking span
-(`voxrelay.pii.temporal`: `saat 10, 11, 12`, `on dörtte`): those digits are not pieces, and no
-cluster or read-back join crosses one.
+or card number (`voxrelay.pii.lang.tr.pieces`). Clock times, numeric dates, day lists before a
+month and amounts before a currency word are never digits for this rule, so a booking phrase or a
+price near a keyword is left alone. The same holds for everything inside a protected booking span
+(`voxrelay.pii.lang.tr.temporal`: `saat 10, 11, 12`, `on dörtte`): those digits are not pieces,
+and no cluster or read-back join crosses one.
 
 The read-back join is the loosest rule, so it is the most bounded: only groups of 2 to 5 digits
 (a hundred hour numbers in a row are not a phone), at most `MAX_JOINED_GROUPS` of them (an IBAN
@@ -30,10 +30,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
-from voxrelay.pii.detect import DigitRun, classify_digits, iban_prefix_start, joins_digits
+from voxrelay.pii.lang.tr.detect import DigitRun, classify_digits, iban_prefix_start, joins_digits
+from voxrelay.pii.lang.tr.pieces import Piece, pieces_of, validated_paths
+from voxrelay.pii.lang.tr.temporal import protected_in
 from voxrelay.pii.model import Detector, PiiType, Ranged, Span, drop_covered, overlaps
-from voxrelay.pii.pieces import Piece, pieces_of, validated_paths
-from voxrelay.pii.temporal import protected_in
 from voxrelay.pii.text import tr_casefold
 
 CONTEXT_MIN_DIGITS: Final = 7
@@ -219,8 +219,8 @@ def context_spans(
 
     `claimed` are the spans other detectors own (validated numbers, e-mails); digits inside them
     are ignored and a cluster never reaches across one. `protected` are the booking spans of
-    `voxrelay.pii.temporal` (computed here if None): no digit inside one counts, no cluster or join
-    crosses one.
+    `voxrelay.pii.lang.tr.temporal` (computed here if None): no digit inside one counts, no cluster
+    or join crosses one.
     """
     folded = tr_casefold(text)
     guard = protected_in(text) if protected is None else protected

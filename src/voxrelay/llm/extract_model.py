@@ -2,20 +2,22 @@
 
 An extractor reads a recording's masked transcript and reports, in one call, the meeting the
 caller agreed to (as said: weekday, hour, never a resolved date) and any complaint, summarised in
-English. Nothing here is ever logged: the request's `repr` hides the text and validation errors
-hide their input. Bump `EXTRACTOR_VERSION` whenever the prompt or the schema changes.
+English. The system prompt depends on the call's language (`extraction_prompt`); the schema does
+not. Nothing here is ever logged: the request's `repr` hides the text and validation errors hide
+their input. Bump `EXTRACTOR_VERSION` whenever the prompt or the schema changes.
 """
 
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from types import MappingProxyType
 from typing import Any, Final, Literal, Protocol, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-EXTRACTOR_VERSION: Final = 2
+EXTRACTOR_VERSION: Final = 3
 EXTRACTION_SCHEMA_NAME: Final = "call_extraction"
 _TIME_RE: Final = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _PHRASE_MAX: Final = 200
@@ -197,7 +199,7 @@ _COMPLAINT_SCHEMA: Final = _strict_object(
 EXTRACTION_JSON_SCHEMA: Final[Mapping[str, Any]] = _strict_object(
     {"meeting": _MEETING_SCHEMA, "complaint": _COMPLAINT_SCHEMA}
 )
-EXTRACTION_SYSTEM_PROMPT: Final = (
+_TURKISH_EXTRACTION_PROMPT: Final = (
     "You read a transcript of a Turkish customer-service phone call in which personal data was "
     "replaced by placeholders such as [NAME] and [PHONE]. Report two things as JSON. "
     "1) The meeting the caller and the agent agreed on, if any. Report the FINAL time they "
@@ -216,6 +218,37 @@ EXTRACTION_SYSTEM_PROMPT: Final = (
     "one or two English sentences with no names or numbers (placeholders may stay). "
     "Otherwise present is false and summary is null."
 )
+_ENGLISH_EXTRACTION_PROMPT: Final = (
+    "You read a transcript of an English customer-service phone call in which personal data was "
+    "replaced by placeholders such as [NAME] and [PHONE]. Report two things as JSON. "
+    "1) The meeting the caller and the agent agreed on, if any. Report the FINAL time they "
+    "settled on, not the first one floated. Say the day as spoken (today, tomorrow, a weekday, "
+    "a date, next week) and never invent a date. Day fields: next Tuesday, this Tuesday or "
+    "Tuesday alone is a bare weekday: `week_offset` null (the next such day after today); "
+    "`week_offset` is 1 for Tuesday next week or next week Tuesday (any "
+    "weekday likewise); `next_week` is next week without a weekday; `day_after` is the day "
+    "after tomorrow; `this_week` is this week; for a date give its `day` and `month` as numbers "
+    "(month null if not said). Give `time` as HH:MM on a 24-hour clock: 4 pm is 16:00; "
+    "7 am is 07:00 with `part_of_day` morning (give morning with every am time); four with no "
+    "am or pm is 04:00 (exactly as said; do not guess am/pm); half past two is 02:30, quarter "
+    "to five is 04:45 and noon is 12:00. Use `part_of_day` for morning, noon, afternoon or "
+    "evening, `qualifier` for 'at', 'after' or 'before', and `raw_phrase` for the words that "
+    "state the time. Use kind `exact` for a specific time, `window` for a day or part of a day, "
+    "`asap` for as soon as possible, and `none` when no meeting was agreed (all other meeting "
+    "fields null, day type none). "
+    "2) A complaint, present only for a grievance about the product or service: a summary of "
+    "one or two English sentences with no names or numbers (placeholders may stay). "
+    "Otherwise present is false and summary is null."
+)
+# The system prompt by language pack code (`voxrelay.pii.lang`); the schema is the same for all.
+EXTRACTION_SYSTEM_PROMPTS: Final[Mapping[str, str]] = MappingProxyType(
+    {"tr": _TURKISH_EXTRACTION_PROMPT, "en": _ENGLISH_EXTRACTION_PROMPT}
+)
+
+
+def extraction_prompt(code: str) -> str:
+    """The extraction system prompt for a pack code (`tr`, `en`); `KeyError` for any other."""
+    return EXTRACTION_SYSTEM_PROMPTS[code]
 
 
 @dataclass(frozen=True)

@@ -22,7 +22,8 @@ FLOOR_S: Final = 0.1  # below this a ratio is noise
 HARD_TIMEOUT_S: Final = 8.0
 CHILD: Final = """
 import sys, time
-from voxrelay.pii.detect import detect_emails, scan_numbers
+from voxrelay.pii.lang.tr.detect import detect_emails, scan_numbers
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import deterministic_spans
 from voxrelay.pii.validators import EMAIL_RE
 
@@ -30,7 +31,7 @@ targets = {
     "EMAIL_RE": EMAIL_RE.search,
     "scan_numbers": scan_numbers,
     "detect_emails": detect_emails,
-    "deterministic_spans": deterministic_spans,
+    "deterministic_spans": lambda t: deterministic_spans(t, pack=TURKISH),
 }
 unit, repeat, name = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 

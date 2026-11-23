@@ -4,10 +4,11 @@ Order inside the step (no database transaction across the slow LLM call; a `voxr
 transaction idle for 30 s is ended by the server):
 
 1. one short `ctx.tx()` reads the sealed transcript and whether it is already masked, and closes;
-2. with no transaction open: decrypt, build the source text (hallucinations dropped), pre-mask it
-   (`premask_for_llm`: numbers and e-mails become placeholders), ask the name detector about each
-   chunk of the pre-masked text (the model never sees a number, an e-mail or the raw text), check
-   the lease between calls, mask, verify;
+2. with no transaction open: pick the language pack of `transcripts.language` (none serves it:
+   `permanent` `language_unsupported`, no detector call), decrypt, build the source text
+   (hallucinations dropped), pre-mask it (`premask_for_llm`: numbers and e-mails become
+   placeholders), ask the name detector about each chunk of the pre-masked text (the model never
+   sees a number, an e-mail or the raw text), check the lease between calls, mask, verify;
 3. the `UPDATE transcripts` and the `INSERT INTO pii_entities` are the step's `persist`: the
    worker runs them in the fenced transaction right after `advance`, so masked text, entities and
    the job moving on commit together or not at all.
@@ -48,12 +49,12 @@ from voxrelay.pii.masker import (
     verify_masked,
 )
 from voxrelay.queue.errors import PermanentError
-from voxrelay.steps.base import StepContext, StepResult
+from voxrelay.steps.base import StepContext, StepResult, require_pack
 from voxrelay.stt.clean import source_text
 from voxrelay.stt.model import Transcript, transcript_from_bytes
 
 _SELECT_TRANSCRIPT: Final = """
-SELECT t.raw_ciphertext, t.raw_nonce, t.key_id, t.masker_version, r.recorded_at
+SELECT t.raw_ciphertext, t.raw_nonce, t.key_id, t.masker_version, r.recorded_at, t.language
   FROM transcripts AS t
   JOIN recordings AS r ON r.tenant_id = t.tenant_id AND r.id = t.recording_id
  WHERE t.tenant_id = %s AND t.recording_id = %s
@@ -82,6 +83,7 @@ class _Row:
     sealed: Sealed
     current: bool  # already masked with this `MASKER_VERSION`
     year: int  # the year of the call in Europe/Istanbul: dates are measured against it
+    language: str  # `transcripts.language`, the recording's tag as given: it picks the pack
 
 
 @dataclass(frozen=True)
@@ -144,6 +146,7 @@ def _load(ctx: StepContext) -> _Row:
         Sealed(row[2], bytes(row[1]), bytes(row[0])),
         row[3] == MASKER_VERSION,
         reference_year(row[4]),
+        row[5],
     )
 
 
@@ -167,23 +170,24 @@ class MaskStep:
     cipher: TranscriptCipher
     max_chunk_chars: int = MAX_CHUNK_CHARS
 
-    def _detect(self, ctx: StepContext, transcript: Transcript, pre_masked: str) -> list[str]:
+    def _detect(self, ctx: StepContext, code: str, pre_masked: str) -> list[str]:
         found: list[str] = []
         for chunk in chunk_text(pre_masked, self.max_chunk_chars):
             ctx.check_lease()
-            request = NameRequest(ctx.lease.recording_id, chunk, transcript.language)
+            request = NameRequest(ctx.lease.recording_id, chunk, code)
             found.extend(self.names.detect_names(request))
         return found
 
     def _mask(self, ctx: StepContext, row: _Row) -> _Stored:
         """Decrypt, ask the detector and mask; nothing here holds a database transaction."""
+        pack = require_pack(row.language)  # before any detector call
         transcript = _open(ctx, self.cipher, row.sealed)
-        source = source_text(transcript)
+        source = source_text(transcript, language=row.language)
         try:
-            names = self._detect(ctx, transcript, premask_for_llm(source.text, row.year))
+            names = self._detect(ctx, pack.code, premask_for_llm(source.text, row.year, pack=pack))
             ctx.check_lease()
-            result = mask_source(source, names, reference_year=row.year)
-            verify_masked(result.text, row.year)
+            result = mask_source(source, names, reference_year=row.year, pack=pack)
+            verify_masked(result.text, row.year, pack=pack)
         except MaskIncomplete:  # a fixed point that never settles, or something left behind
             raise PermanentError("mask_incomplete", "masking left detectable pii") from None
         return _Stored(ctx.lease.tenant_id, ctx.lease.recording_id, result)

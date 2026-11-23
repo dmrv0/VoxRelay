@@ -1,8 +1,9 @@
 """Digit groups the context rule may use, with the shapes that are never PII taken out (pure).
 
 The validators and the context rule work on the digit groups of the detection copy (see
-`voxrelay.pii.numbers_tr`). This module turns the stretches no validator claimed into `Piece`s, one
-per digit group in raw offsets, and drops what is a booking or a price rather than a number:
+`voxrelay.pii.lang.tr.numbers`). This module turns the stretches no validator claimed into
+`Piece`s, one per digit group in raw offsets, and drops what is a booking or a price rather than a
+number:
 
 - clock times (`14.00`, `14:30`) and numeric dates (`05.03.2027`, `11 3 2027`);
 - a stretch followed by a month name (`10, 11, 12, 13 Kasım`: day numbers);
@@ -13,7 +14,7 @@ It also finds the digits of a number that someone dictated with read-back words 
 piece that is only a spoken word (`Bir saniye`), and keeps a path only if its digits are a valid
 phone, TCKN, IBAN or card number. Nothing else is ever joined across words. The caller bounds a
 walk: which pieces may be in it (`shape`), how many (`limit`), and the protected booking spans it
-may never cross (`stops`, see `voxrelay.pii.temporal`).
+may never cross (`stops`, see `voxrelay.pii.lang.tr.temporal`).
 
 Pieces inside a protected span are not pieces: a booking time is never digits for a context rule.
 """
@@ -24,9 +25,9 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
-from voxrelay.pii.detect import DigitRun
+from voxrelay.pii.lang.tr.detect import DigitRun
+from voxrelay.pii.lang.tr.numbers import normalize_numbers
 from voxrelay.pii.model import Ranged, Span, cut_around, overlaps
-from voxrelay.pii.numbers_tr import normalize_numbers
 
 _GROUP_RE: Final = re.compile(r"[0-9]+")
 _TIME_RE: Final = re.compile(r"(?<![\d.:])(?:[01]?\d|2[0-3])[.:][0-5]\d(?!\d)")

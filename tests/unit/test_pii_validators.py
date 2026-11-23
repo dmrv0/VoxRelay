@@ -6,16 +6,14 @@ from hypothesis import strategies as st
 
 from tests.support import imported_roots
 from voxrelay.pii import validators
+from voxrelay.pii.lang.tr import validators as tr_validators
+from voxrelay.pii.lang.tr.validators import PhoneKind, phone_kind, tckn_valid, tr_iban_valid
 from voxrelay.pii.validators import (
     EMAIL_RE,
-    PhoneKind,
     card_valid,
     iban_mod97_valid,
     is_ascii_digits,
     luhn_valid,
-    phone_kind,
-    tckn_valid,
-    tr_iban_valid,
 )
 
 
@@ -220,3 +218,4 @@ def test_validators_reject_non_ascii_digits() -> None:
 
 def test_validators_module_is_pure() -> None:
     assert not (imported_roots(validators) & PURE_FORBIDDEN)
+    assert not (imported_roots(tr_validators) & PURE_FORBIDDEN)

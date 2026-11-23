@@ -3,10 +3,8 @@
 import pytest
 
 from tests.support import imported_roots
-from voxrelay.pii import names
-from voxrelay.pii.masker import mask_text
-from voxrelay.pii.model import Detector, PiiType, Span
-from voxrelay.pii.names import (
+from voxrelay.pii.lang.tr import names
+from voxrelay.pii.lang.tr.names import (
     HONORIFICS,
     NOT_NAMES,
     find_patterns,
@@ -14,6 +12,9 @@ from voxrelay.pii.names import (
     pattern_names,
     usable_names,
 )
+from voxrelay.pii.lang.tr.pack import TURKISH
+from voxrelay.pii.masker import mask_text
+from voxrelay.pii.model import Detector, PiiType, Span
 
 PURE_FORBIDDEN = {"psycopg", "httpx", "os", "socket", "logging"}
 
@@ -68,7 +69,7 @@ def test_trigger_words_match_capitalised_or_not() -> None:
 
 
 def test_name_occurrences_casefold_and_suffix() -> None:
-    masked = mask_text("Zeynep'in dosyası; ZEYNEP Hanım, zeynep.", ["Zeynep"])
+    masked = mask_text("Zeynep'in dosyası; ZEYNEP Hanım, zeynep.", ["Zeynep"], pack=TURKISH)
 
     assert masked.text == "[NAME]'in dosyası; [NAME] Hanım, [NAME]."
 
@@ -76,7 +77,10 @@ def test_name_occurrences_casefold_and_suffix() -> None:
 def test_curly_apostrophe_suffix_is_kept() -> None:
     curly = chr(0x2019)
 
-    assert mask_text(f"Lale{curly}ye ilettim", ["Lale"]).text == f"[NAME]{curly}ye ilettim"
+    assert (
+        mask_text(f"Lale{curly}ye ilettim", ["Lale"], pack=TURKISH).text
+        == f"[NAME]{curly}ye ilettim"
+    )
 
 
 def test_dotted_capital_i_name_is_found_in_plain_text() -> None:
@@ -136,7 +140,7 @@ def test_usable_names_keeps_length_bounds() -> None:
 
 
 def test_names_never_overlap_deterministic_spans() -> None:
-    masked = mask_text("zeynep.kaya@example.com", ["Zeynep", "Kaya"])
+    masked = mask_text("zeynep.kaya@example.com", ["Zeynep", "Kaya"], pack=TURKISH)
 
     assert masked.text == "[EMAIL]"
     assert [(entity.type, entity.detector) for entity in masked.entities] == [

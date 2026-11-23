@@ -38,6 +38,7 @@ from tests.integration.mask_fixtures import one_segment_transcript, prepare_tran
 from tests.integration.probes import LogProbe, leaked
 from tests.integration.proc_util import spawn
 from tests.integration.queue_fixtures import (
+    job_json,
     job_row,
     logged,
     seconds_from_now,
@@ -54,6 +55,7 @@ from tests.integration.transcribe_fixtures import (
 from voxrelay.llm.extract_model import EXTRACTOR_VERSION, CallExtraction, ExtractRequest
 from voxrelay.llm.fake import FakeNameDetector
 from voxrelay.llm.fake_extract import FakeIntentExtractor
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import MASKER_VERSION, mask_text
 from voxrelay.queue.errors import PermanentError, RateLimitedError, StepError, TransientError
 from voxrelay.queue.jobs import rewind
@@ -155,11 +157,11 @@ def test_summary_is_remasked(
     assert "[PHONE]" in stored
     assert "[TCKN]" in stored
     assert leaked(stored, ("0532", "10000000146", "123 45 67")) == []
-    assert stored == mask_text(summary, (), reference_year=2027).text
+    assert stored == mask_text(summary, (), reference_year=2027, pack=TURKISH).text
     stored_phrase = row["intent"]["meeting"]["raw_phrase"]
     assert "[NAME]" in stored_phrase
     assert "Zeynep" not in stored_phrase
-    assert stored_phrase == mask_text(phrase, (), reference_year=2027).text
+    assert stored_phrase == mask_text(phrase, (), reference_year=2027, pack=TURKISH).text
     assert row["intent"]["complaint"]["summary"] == stored
     (complaint,) = complaint_rows(admin_conn)
     assert complaint["summary"] == stored
@@ -185,8 +187,10 @@ def test_reference_year_from_recorded_at(
 ) -> None:
     summary = "doğum günü 15.03.2027"
     seeded = seed_masked(admin_conn, recorded_at=NEW_YEAR_RECORDED_AT)
-    in_2028 = mask_text(summary, (), reference_year=2028).text
-    assert in_2028 != mask_text(summary, (), reference_year=2027).text  # the fixture bites
+    in_2028 = mask_text(summary, (), reference_year=2028, pack=TURKISH).text
+    assert (
+        in_2028 != mask_text(summary, (), reference_year=2027, pack=TURKISH).text
+    )  # the fixture bites
     assert "[DOB]" in in_2028
 
     outcome = run_extract(app_conn, connect_app, FakeIntentExtractor([reply(summary=summary)]))
@@ -258,6 +262,42 @@ def test_not_masked_is_permanent(
     )
     assert extractor.call_count() == 0
     assert extraction_rows(admin_conn) == []
+
+
+@pytest.mark.parametrize("language", ["xq", "xq-SECRETVALUE"])
+def test_unsupported_language_is_permanent_before_the_llm(
+    admin_conn: Conn, app_conn: Conn, connect_app: Callable[[], Conn], language: str
+) -> None:
+    seeded = seed_masked(admin_conn)
+    admin_conn.execute("UPDATE transcripts SET language = %s", (language,))
+    extractor = FakeIntentExtractor([REPLY])
+
+    outcome = run_extract(app_conn, connect_app, extractor)
+
+    assert outcome.outcome is Outcome.PERMANENT
+    job = job_row(admin_conn, seeded.job_id)
+    assert (job["step"], job["state"], job["last_error_code"]) == (
+        "extract",
+        "failed",
+        "language_unsupported",
+    )
+    assert job["last_error_message"] == "language not supported"
+    assert "SECRETVALUE" not in job_json(admin_conn, seeded.job_id)
+    assert extractor.call_count() == 0
+    assert extraction_rows(admin_conn) == []
+
+
+def test_the_extractor_gets_the_primary_subtag(
+    admin_conn: Conn, app_conn: Conn, connect_app: Callable[[], Conn]
+) -> None:
+    seed_masked(admin_conn)
+    admin_conn.execute("UPDATE transcripts SET language = 'TR-tr'")
+    extractor = FakeIntentExtractor([REPLY])
+
+    outcome = run_extract(app_conn, connect_app, extractor)
+
+    assert outcome.outcome is Outcome.OK
+    assert [call.language for call in extractor.calls] == ["tr"]
 
 
 def test_transcript_missing_is_permanent(

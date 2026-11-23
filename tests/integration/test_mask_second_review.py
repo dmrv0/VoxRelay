@@ -22,6 +22,7 @@ from tests.integration.queue_fixtures import job_row
 from tests.integration.sqlutil import Conn, insert_recording
 from tests.integration.transcribe_fixtures import fixed_cipher, insert_transcript
 from voxrelay.llm.fake import FakeNameDetector
+from voxrelay.pii.lang import LanguagePack
 from voxrelay.pii.masker import MaskedTranscript, MaskIncomplete
 from voxrelay.queue.model import Outcome
 from voxrelay.seed import seed_acme
@@ -38,7 +39,7 @@ def test_a_text_that_keeps_shifting_fails_the_job_before_the_detector_is_asked(
 ) -> None:
     prepared = prepare_transcribed(app_conn, admin_conn, connect_app, tmp_path, synth_transcript())
 
-    def never_settles(_text: str, _year: int | None = None) -> str:
+    def never_settles(_text: str, _year: int | None = None, *, pack: LanguagePack) -> str:
         raise MaskIncomplete
 
     monkeypatch.setattr("voxrelay.steps.mask.premask_for_llm", never_settles)
@@ -119,12 +120,14 @@ def test_the_seed_masks_with_the_year_of_each_seeded_recording(
     years: list[int | None] = []
     empty = MaskedTranscript("x", (), ())
 
-    def capture(_source: object, _names: object, *, reference_year: int | None = None) -> object:
+    def capture(
+        _source: object, _names: object, *, reference_year: int | None = None, pack: LanguagePack
+    ) -> object:
         years.append(reference_year)
         return empty
 
     monkeypatch.setattr("voxrelay.seed.mask_source", capture)
-    monkeypatch.setattr("voxrelay.seed.verify_masked", lambda _text, _year=None: None)
+    monkeypatch.setattr("voxrelay.seed.verify_masked", lambda _text, _year=None, *, pack: None)
 
     seed_acme(app_conn, fixed_cipher())
 

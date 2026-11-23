@@ -12,7 +12,7 @@ from tests.integration.mask_fixtures import (
     synth_transcript,
     transcript_row,
 )
-from tests.integration.queue_fixtures import job_row
+from tests.integration.queue_fixtures import job_json, job_row
 from tests.integration.sqlutil import Conn
 from tests.integration.transcribe_fixtures import (
     MARKER,
@@ -122,3 +122,50 @@ def test_masked_by_someone_else_in_between_is_a_conflict_and_the_retry_skips(
     row = transcript_row(admin_conn, prepared.ing.recordings["call_001"])
     assert row["masked_text"] == "x"
     assert len(detector_calls) == 1
+
+
+# English language pack: the stored transcript's language picks the pack; none means no masking.
+
+
+@pytest.mark.parametrize("language", ["xq", "xq-SECRETVALUE"])
+def test_an_unsupported_transcript_language_fails_before_the_name_detector(
+    admin_conn: Conn,
+    app_conn: Conn,
+    connect_app: Callable[[], Conn],
+    tmp_path: Path,
+    language: str,
+) -> None:
+    prepared = prepare_transcribed(app_conn, admin_conn, connect_app, tmp_path, synth_transcript())
+    admin_conn.execute("UPDATE transcripts SET language = %s", (language,))
+    detector = FakeNameDetector()
+
+    outcome = run_mask(app_conn, connect_app, detector)
+
+    assert outcome.outcome is Outcome.PERMANENT
+    job = job_row(admin_conn, prepared.ing.jobs["call_001"])
+    assert (job["step"], job["state"], job["last_error_code"]) == (
+        "mask",
+        "failed",
+        "language_unsupported",
+    )
+    assert job["last_error_message"] == "language not supported"
+    assert "SECRETVALUE" not in job_json(admin_conn, prepared.ing.jobs["call_001"])
+    assert detector.call_count() == 0
+    assert transcript_row(admin_conn, prepared.ing.recordings["call_001"])["masked_text"] is None
+    assert entity_rows(admin_conn) == []
+
+
+def test_a_region_tagged_transcript_is_masked_with_its_pack(
+    admin_conn: Conn, app_conn: Conn, connect_app: Callable[[], Conn], tmp_path: Path
+) -> None:
+    prepared = prepare_transcribed(app_conn, admin_conn, connect_app, tmp_path, synth_transcript())
+    admin_conn.execute("UPDATE transcripts SET language = 'TR-tr'")
+    detector = FakeNameDetector()
+
+    outcome = run_mask(app_conn, connect_app, detector)
+
+    assert outcome.outcome is Outcome.OK
+    assert {call.language for call in detector.calls} == {"tr"}
+    row = transcript_row(admin_conn, prepared.ing.recordings["call_001"])
+    assert "10000000146" not in row["masked_text"]
+    assert "[TCKN]" in row["masked_text"]

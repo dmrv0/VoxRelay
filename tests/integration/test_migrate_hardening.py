@@ -76,6 +76,7 @@ def test_schema_migrations_records_name_and_checksum(
         "rate_limits",  # Task 6.1
         "crm_actions",  # Task 6.2
         "api_grants",  # Task 7.1
+        "pii_types_en",  # English language pack
     ]
 
 

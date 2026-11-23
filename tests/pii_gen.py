@@ -11,7 +11,7 @@ from typing import Final
 
 from hypothesis import strategies as st
 
-from voxrelay.pii.emails import _NOT_WORDS as SENTENCE_WORDS
+from voxrelay.pii.lang.tr.emails import _NOT_WORDS as SENTENCE_WORDS
 
 TR_LOWER: Final = "abcçdefgğhıijklmnoöprsştuüvyz"
 TR_FIRST: Final = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"

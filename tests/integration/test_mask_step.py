@@ -54,6 +54,7 @@ from tests.mask_data import (
 from voxrelay.crypto import TranscriptCipher
 from voxrelay.llm.fake import FakeNameDetector
 from voxrelay.llm.model import NameRequest
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import mask_source
 from voxrelay.queue.errors import PermanentError, RateLimitedError, StepError, TransientError
 from voxrelay.queue.model import Outcome, Step
@@ -119,7 +120,7 @@ def test_mask_stores_masked_text_and_entities(
     ]
     rows = entity_rows(admin_conn)
     assert [(r["type"], r["detector"]) for r in rows] == list(EXPECTED_ENTITIES)
-    expected = mask_source(source_text(synth_transcript()), NAMES)
+    expected = mask_source(source_text(synth_transcript(), language="tr"), NAMES, pack=TURKISH)
     assert _entities_as_tuples(rows) == [
         (e.type.value, e.detector.value, e.raw_start, e.raw_end, e.masked_start, e.masked_end)
         for e in expected.entities

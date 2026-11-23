@@ -11,10 +11,12 @@ import unicodedata
 import pytest
 
 from tests.support import REPO_ROOT
+from voxrelay.pii.lang.tr.names import find_patterns, name_spans
+from voxrelay.pii.lang.tr.numbers import normalize_numbers
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import mask_text, verify_masked
 from voxrelay.pii.model import Detector, PiiType
-from voxrelay.pii.names import find_patterns, name_spans
-from voxrelay.pii.numbers_tr import CF_CHARS, normalize_numbers
+from voxrelay.pii.normalize import CF_CHARS
 
 # ---------------------------------------------------------------------------------------------
 # M8: a calendar word the LLM names is a name only next to a title or another name part
@@ -32,7 +34,7 @@ from voxrelay.pii.numbers_tr import CF_CHARS, normalize_numbers
 def test_calendar_word_named_by_the_llm_is_kept_without_a_title_or_name_part(
     text: str, names: list[str]
 ) -> None:
-    assert mask_text(text, names).text == text
+    assert mask_text(text, names, pack=TURKISH).text == text
 
 
 @pytest.mark.parametrize(
@@ -47,7 +49,7 @@ def test_calendar_word_named_by_the_llm_is_kept_without_a_title_or_name_part(
 def test_calendar_word_next_to_a_title_or_a_name_part_is_masked(
     text: str, names: list[str], expected: str
 ) -> None:
-    assert mask_text(text, names).text == expected
+    assert mask_text(text, names, pack=TURKISH).text == expected
 
 
 # ---------------------------------------------------------------------------------------------
@@ -64,7 +66,7 @@ def test_calendar_word_next_to_a_title_or_a_name_part_is_masked(
     ],
 )
 def test_joiners_and_spelled_letters_stay_inside_the_local_part(text: str) -> None:
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
     assert masked in {"[EMAIL]", "mail adresim [EMAIL]"}
 
@@ -72,7 +74,7 @@ def test_joiners_and_spelled_letters_stay_inside_the_local_part(text: str) -> No
 def test_local_part_is_capped_by_sixty_four_characters() -> None:
     words = " ".join(["abcdefghij"] * 9)
 
-    masked = mask_text(f"{words} at gmail nokta com").text
+    masked = mask_text(f"{words} at gmail nokta com", pack=TURKISH).text
 
     assert masked.endswith("[EMAIL]")
     assert 0 < masked.count("abcdefghij") < 9  # noqa: PLR2004
@@ -94,10 +96,10 @@ def test_local_part_is_capped_by_sixty_four_characters() -> None:
     ],
 )
 def test_ordinary_sentences_with_nokta_are_untouched(text: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text == text
-    verify_masked(text)
+    verify_masked(text, pack=TURKISH)
 
 
 @pytest.mark.parametrize(
@@ -112,7 +114,7 @@ def test_ordinary_sentences_with_nokta_are_untouched(text: str) -> None:
 def test_a_marker_or_keyword_with_a_tld_like_word_or_two_labels_still_counts(
     text: str, expected: str
 ) -> None:
-    assert mask_text(text).text == expected
+    assert mask_text(text, pack=TURKISH).text == expected
 
 
 # ---------------------------------------------------------------------------------------------
@@ -132,7 +134,7 @@ def test_a_marker_or_keyword_with_a_tld_like_word_or_two_labels_still_counts(
 def test_marker_with_a_mail_keyword_masks_local_part_and_label_without_tld(
     text: str, expected: str
 ) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text == expected
     assert PiiType.EMAIL in {e.type for e in masked.entities}
@@ -148,7 +150,7 @@ def test_marker_with_a_mail_keyword_masks_local_part_and_label_without_tld(
     ],
 )
 def test_at_without_a_mail_keyword_or_with_a_date_label_is_untouched(text: str) -> None:
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 # ---------------------------------------------------------------------------------------------
@@ -156,11 +158,12 @@ def test_at_without_a_mail_keyword_or_with_a_date_label_is_untouched(text: str) 
 
 TIMING_CHILD = """
 import sys, time
-from voxrelay.pii.context import context_spans
-from voxrelay.pii.kinds import kind_spans
+from voxrelay.pii.lang.tr.context import context_spans
+from voxrelay.pii.lang.tr.kinds import kind_spans
+from voxrelay.pii.lang.tr.names import find_patterns, name_spans, usable_names
+from voxrelay.pii.lang.tr.pack import TURKISH
+from voxrelay.pii.lang.tr.residual import has_email_residue
 from voxrelay.pii.masker import deterministic_spans, mask_text, verify_masked
-from voxrelay.pii.names import find_patterns, name_spans, usable_names
-from voxrelay.pii.residual import has_email_residue
 
 targets = {
     "find_patterns": find_patterns,
@@ -168,9 +171,9 @@ targets = {
     "context_spans": lambda t: context_spans(t, (), ()),
     "name_spans": lambda t: name_spans(t, ["Ahmet"], "llm", exclude=()),
     "usable_names": lambda t: usable_names([t]),
-    "deterministic_spans": deterministic_spans,
-    "mask_text": mask_text,
-    "verify_masked": verify_masked,
+    "deterministic_spans": lambda t: deterministic_spans(t, pack=TURKISH),
+    "mask_text": lambda t: mask_text(t, pack=TURKISH),
+    "verify_masked": lambda t: verify_masked(t, pack=TURKISH),
     "has_email_residue": has_email_residue,
 }
 unit, repeat, name = sys.argv[1], int(sys.argv[2]), sys.argv[3]
@@ -255,7 +258,7 @@ def test_format_characters_inside_a_number_are_ignored(char: str) -> None:
     text = f"telefon numaram 0532{char} 123{char} 45 6{char}7"
 
     assert normalize_numbers(text).text == "telefon numaram 0532 123 45 67"
-    assert mask_text(text).text == "telefon numaram [PHONE]"
+    assert mask_text(text, pack=TURKISH).text == "telefon numaram [PHONE]"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -266,7 +269,7 @@ def test_format_characters_inside_a_number_are_ignored(char: str) -> None:
 def test_a_name_split_by_a_format_character_is_still_masked_whole(char: str) -> None:
     text = f"Ayş{char}e geldi, dosya Ay{char}şe'ye gitti."
 
-    masked = mask_text(text, ["Ayşe"]).text
+    masked = mask_text(text, ["Ayşe"], pack=TURKISH).text
 
     assert masked == "[NAME] geldi, dosya [NAME]'ye gitti."
 
@@ -290,7 +293,7 @@ def test_name_spans_map_back_to_the_raw_offsets() -> None:
 def test_words_that_only_start_like_a_keyword_do_not_trigger(word: str) -> None:
     text = f"{word} 1234567 tamam"
 
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 @pytest.mark.parametrize(
@@ -322,4 +325,4 @@ def test_words_that_only_start_like_a_keyword_do_not_trigger(word: str) -> None:
     ],
 )
 def test_keywords_with_turkish_suffixes_still_trigger(word: str) -> None:
-    assert mask_text(f"{word} 1234567 tamam").text == f"{word} [NUMBER] tamam"
+    assert mask_text(f"{word} 1234567 tamam", pack=TURKISH).text == f"{word} [NUMBER] tamam"

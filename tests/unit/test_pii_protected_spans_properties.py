@@ -15,6 +15,7 @@ from tests.pii_temporal_gen import (
     booking_phrase,
     hour_list,
 )
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import mask_text, verify_masked
 from voxrelay.pii.model import PiiType
 
@@ -22,11 +23,11 @@ CALL_YEAR = 2027
 
 
 def _assert_untouched(text: str) -> None:
-    masked = mask_text(text, reference_year=CALL_YEAR)
+    masked = mask_text(text, reference_year=CALL_YEAR, pack=TURKISH)
 
     assert masked.text == text
     assert masked.entities == ()
-    verify_masked(text, CALL_YEAR)
+    verify_masked(text, CALL_YEAR, pack=TURKISH)
 
 
 @given(
@@ -63,14 +64,14 @@ def test_a_phone_planted_next_to_a_booking_phrase_is_masked_and_the_phrase_stays
     spaced = f"{digits[:4]} {digits[4:7]} {digits[7:9]} {digits[9:]}"
     text = f"{keyword} Randevu {phrase} olsun. Telefon numaram {spaced}, teşekkürler."
 
-    masked = mask_text(text, reference_year=CALL_YEAR)
+    masked = mask_text(text, reference_year=CALL_YEAR, pack=TURKISH)
 
     assert f"Randevu {phrase} olsun." in masked.text
     assert PiiType.PHONE in {entity.type for entity in masked.entities}
     assert spaced not in masked.text
     assert "[PHONE]" in masked.text
-    assert mask_text(masked.text, reference_year=CALL_YEAR).text == masked.text
-    verify_masked(masked.text, CALL_YEAR)
+    assert mask_text(masked.text, reference_year=CALL_YEAR, pack=TURKISH).text == masked.text
+    verify_masked(masked.text, CALL_YEAR, pack=TURKISH)
 
 
 @given(booking_phrase(), tckn_digits(), st.sampled_from(("kimlik numaram", "TC", "tc kimlik")))
@@ -79,7 +80,7 @@ def test_a_tckn_planted_next_to_a_booking_phrase_is_masked_and_the_phrase_stays(
 ) -> None:
     text = f"Randevu {phrase} olsun. {cue} {digits} dir."
 
-    masked = mask_text(text, reference_year=CALL_YEAR)
+    masked = mask_text(text, reference_year=CALL_YEAR, pack=TURKISH)
 
     assert f"Randevu {phrase} olsun." in masked.text
     assert PiiType.TCKN in {entity.type for entity in masked.entities}
@@ -92,13 +93,13 @@ def test_an_email_planted_after_a_booking_phrase_is_masked_and_the_phrase_stays(
 ) -> None:
     text = f"Randevu {phrase} olsun. Mail adresim {address} tamam."
 
-    masked = mask_text(text, reference_year=CALL_YEAR)
+    masked = mask_text(text, reference_year=CALL_YEAR, pack=TURKISH)
 
     assert f"Randevu {phrase} olsun." in masked.text
     assert "[EMAIL]" in masked.text
     assert "ali" not in masked.text
     assert "gmail" not in masked.text
-    assert mask_text(masked.text, reference_year=CALL_YEAR).text == masked.text
+    assert mask_text(masked.text, reference_year=CALL_YEAR, pack=TURKISH).text == masked.text
 
 
 @given(booking_phrase(), st.sampled_from(("ali at gmail nokta com", "ali@gmail.com")))
@@ -107,7 +108,7 @@ def test_an_email_planted_right_after_a_booking_phrase_is_masked_and_the_phrase_
 ) -> None:
     text = f"randevu {phrase}. {address}"
 
-    masked = mask_text(text, reference_year=CALL_YEAR)
+    masked = mask_text(text, reference_year=CALL_YEAR, pack=TURKISH)
 
     assert f"randevu {phrase}." in masked.text
     assert "gmail" not in masked.text
@@ -129,7 +130,7 @@ def test_an_address_before_a_booking_phrase_is_masked_and_the_phrase_stays(
 ) -> None:
     text = f"{address}. Randevu {phrase} olsun."
 
-    masked = mask_text(text, reference_year=CALL_YEAR)
+    masked = mask_text(text, reference_year=CALL_YEAR, pack=TURKISH)
 
     assert f"Randevu {phrase} olsun." in masked.text
     assert PiiType.ADDRESS in {entity.type for entity in masked.entities}

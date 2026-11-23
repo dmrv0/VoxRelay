@@ -69,7 +69,7 @@ def test_pii_entities_has_no_value_column(admin_conn: Conn) -> None:
         ),
         pytest.param({"raw_start": -1}, errors.CheckViolation, id="negative-raw-start"),
         pytest.param({"masked_start": -1}, errors.CheckViolation, id="negative-masked-start"),
-        pytest.param({"type": "SSN"}, psycopg.Error, id="unknown-type"),
+        pytest.param({"type": "PASSPORT"}, psycopg.Error, id="unknown-type"),
         pytest.param({"detector": "guess"}, psycopg.Error, id="unknown-detector"),
     ],
 )
@@ -86,8 +86,12 @@ def test_pii_entities_constraints(
 
 def test_pii_entities_accepts_every_documented_type_and_detector(admin_conn: Conn) -> None:
     recording = _recording_with_transcript(admin_conn)
-    # Task 4.4 (migration 0007) adds PLATE, DOB and ADDRESS; the detectors are unchanged.
-    types = ["NAME", "PHONE", "EMAIL", "TCKN", "CARD", "IBAN", "NUMBER", "PLATE", "DOB", "ADDRESS"]
+    # Task 4.4 (migration 0007) adds PLATE, DOB and ADDRESS, the English pack (0015) SSN, NINO and
+    # POSTCODE; the detectors are unchanged.
+    types = [
+        *("NAME", "PHONE", "EMAIL", "TCKN", "CARD", "IBAN", "NUMBER", "PLATE", "DOB", "ADDRESS"),
+        *("SSN", "NINO", "POSTCODE"),
+    ]
     detectors = ["tckn_checksum", "luhn", "iban_mod97", "regex", "context", "llm", "pattern"]
 
     for index, kind in enumerate(types):

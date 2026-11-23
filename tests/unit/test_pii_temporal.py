@@ -1,4 +1,4 @@
-"""Task 4.6: the protected spans of booking dates and times (`voxrelay.pii.temporal`, pure).
+"""Task 4.6: the protected spans of booking dates and times (`voxrelay.pii.lang.tr.temporal`, pure).
 
 Synthetic strings only. A protected span is where no fuzzy masking rule may emit anything.
 """
@@ -9,9 +9,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from voxrelay.pii.model import Region
-from voxrelay.pii.numbers_tr import normalize_numbers
-from voxrelay.pii.temporal import (
+from voxrelay.pii.lang.tr.numbers import normalize_numbers
+from voxrelay.pii.lang.tr.temporal import (
     BOOKING_PREFIXES,
     BOOKING_WORDS,
     is_booking_word,
@@ -21,6 +20,7 @@ from voxrelay.pii.temporal import (
     protected_spans,
     raw_spans,
 )
+from voxrelay.pii.model import Region
 
 
 def _covers(text: str, fragment: str) -> bool:

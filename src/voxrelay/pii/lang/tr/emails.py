@@ -1,7 +1,7 @@
 """Written, spoken and partial e-mail addresses in text (pure).
 
-Detectors, all on the detection copy of the text (see `voxrelay.pii.numbers_tr`), every range mapped
-back to raw offsets:
+Detectors, all on the detection copy of the text (see `voxrelay.pii.lang.tr.numbers`), every range
+mapped back to raw offsets:
 
 - the written form `EMAIL_RE` (a literal `@`); the words glued before it are part of the local
   part, so `ahmet kaya@x.com` is masked whole (it fails safe);
@@ -25,17 +25,16 @@ most 64 characters. Tokens in the keyword windows are counted with a claimed num
 It runs twice, on the copy with number words as digits (`seksen beş` is one token, `85`) and on
 the copy without (a TLD like `on` must stay letters), and the ranges are united.
 
-Booking dates and times are not part of any address (`voxrelay.pii.temporal`): the local-part walk
-stops at a protected span and at a plain calendar or booking word, and after a dot followed by a
-space a protected or booking word, a sentence word, an upper-case word (`lütfen. TC`) or a word
-with a non-ASCII letter is not a TLD
-(`gmail nokta com. yarın 14:00`). The fuzzy marker rule needs a strong marker (`@`, `at`,
-`et işareti`, `kuyruklu a`); the bare verb `et` counts only when its label is followed by `nokta`
-or a dot (`... et gmail nokta`), and a label or a local part of verbs and function words
-(`teyit et lütfen`, `yok at bakalım`) is no address. A `nokta` domain whose first label is a
-demonstrative (`bu nokta net`) is none either. An attached dot before a capitalised
-word or a sentence word (`ettim.Sonra`) is a sentence break unless a marker precedes. A literal
-`@` address ignores all of this except the TLD rule.
+Booking dates and times are not part of any address (`voxrelay.pii.lang.tr.temporal`): the
+local-part walk stops at a protected span and at a plain calendar or booking word, and after a dot
+followed by a space a protected or booking word, a sentence word, an upper-case word (`lütfen. TC`)
+or a word with a non-ASCII letter is not a TLD (`gmail nokta com. yarın 14:00`). The fuzzy marker
+rule needs a strong marker (`@`, `at`, `et işareti`, `kuyruklu a`); the bare verb `et` counts only
+when its label is followed by `nokta` or a dot (`... et gmail nokta`), and a label or a local part
+of verbs and function words (`teyit et lütfen`, `yok at bakalım`) is no address. A `nokta` domain
+whose first label is a demonstrative (`bu nokta net`) is none either. An attached dot before a
+capitalised word or a sentence word (`ettim.Sonra`) is a sentence break unless a marker precedes. A
+literal `@` address ignores all of this except the TLD rule.
 """
 
 import re
@@ -44,10 +43,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from voxrelay.pii.lang.tr.names import NOT_NAMES
+from voxrelay.pii.lang.tr.temporal import is_booking_word, is_calendar_word, protected_spans
 from voxrelay.pii.model import Detector, PiiType, Ranged, Span, drop_covered, overlaps
-from voxrelay.pii.names import NOT_NAMES
-from voxrelay.pii.numbers_tr import Normalized
-from voxrelay.pii.temporal import is_booking_word, is_calendar_word, protected_spans
+from voxrelay.pii.normalize import Normalized
 from voxrelay.pii.text import tr_casefold
 from voxrelay.pii.validators import EMAIL_RE
 
@@ -394,8 +393,8 @@ def find_emails(
     """E-mail spans (raw offsets) found on each detection copy, united.
 
     `blockers` are raw spans another detector has claimed (validated numbers); a local part never
-    grows over them. `protected` are the booking spans of `voxrelay.pii.temporal` (computed from the
-    first copy if None); a local part stops at one.
+    grows over them. `protected` are the booking spans of `voxrelay.pii.lang.tr.temporal` (computed
+    from the first copy if None); a local part stops at one.
     """
     stops = protected_spans(copies[0].raw, copies[0]) if protected is None else protected
     spans = []

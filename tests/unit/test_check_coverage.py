@@ -33,15 +33,15 @@ STT_STRICT = (*TASK_3_1_STRICT, *TASK_3_2_STRICT)
 # Phase 4 adds the PII modules (R4 masking correctness, R8 LLM error classification).
 TASK_4_1_STRICT = (
     "src/voxrelay/pii/validators.py",
-    "src/voxrelay/pii/numbers_tr.py",
-    "src/voxrelay/pii/detect.py",
+    "src/voxrelay/pii/lang/tr/numbers.py",
+    "src/voxrelay/pii/lang/tr/detect.py",
     "src/voxrelay/pii/text.py",
 )
 # Task 4.2's group lives in test_check_coverage_task_4_2.py; here it is only tolerated, so the
 # Task 4.1 commit (which does not have it yet) and the Task 4.2 commit both pass this pin.
 TASK_4_2_STRICT = (
     "src/voxrelay/pii/masker.py",
-    "src/voxrelay/pii/names.py",
+    "src/voxrelay/pii/lang/tr/names.py",
     "src/voxrelay/stt/clean.py",
     "src/voxrelay/steps/mask.py",
     "src/voxrelay/llm/groq.py",
@@ -49,17 +49,17 @@ TASK_4_2_STRICT = (
 )
 # Task 4.4's group is pinned in test_check_coverage_task_4_4.py; tolerated here like Task 4.2's.
 TASK_4_4_STRICT = (
-    "src/voxrelay/pii/emails.py",
-    "src/voxrelay/pii/context.py",
-    "src/voxrelay/pii/kinds.py",
+    "src/voxrelay/pii/lang/tr/emails.py",
+    "src/voxrelay/pii/lang/tr/context.py",
+    "src/voxrelay/pii/lang/tr/kinds.py",
 )
 # Task 4.5's group is pinned in test_check_coverage_task_4_5.py; tolerated here too.
 TASK_4_5_STRICT = (
-    "src/voxrelay/pii/pieces.py",
-    "src/voxrelay/pii/residual.py",
+    "src/voxrelay/pii/lang/tr/pieces.py",
+    "src/voxrelay/pii/lang/tr/residual.py",
 )
 # Task 4.6's group is pinned in test_check_coverage_task_4_6.py; tolerated here too.
-TASK_4_6_STRICT = ("src/voxrelay/pii/temporal.py",)
+TASK_4_6_STRICT = ("src/voxrelay/pii/lang/tr/temporal.py",)
 # Phase 5 groups (extract, resolve, choose_slot) are pinned in their own files; tolerated here.
 TASK_5_1_STRICT = ("src/voxrelay/steps/extract.py", "src/voxrelay/llm/extract_model.py")
 TASK_5_2_STRICT = ("src/voxrelay/scheduling/resolve.py",)
@@ -81,6 +81,34 @@ TASK_6_2B_STRICT = ("src/voxrelay/crm/store.py", "src/voxrelay/crm/written.py")
 TASK_7_1_STRICT = ("src/voxrelay/api/auth.py",)
 # Task 8.1's group is pinned in test_check_coverage_task_8_1.py; tolerated here too.
 TASK_8_1_STRICT = ("src/voxrelay/llm/demo_extract.py",)
+# The language packs (shared normalization, the registry, the Turkish and English packs) are
+# pinned in test_check_coverage_lang_packs.py; tolerated here too.
+LANG_PACKS_STRICT = (
+    "src/voxrelay/pii/normalize.py",
+    "src/voxrelay/pii/lang/__init__.py",
+    "src/voxrelay/pii/lang/tr/__init__.py",
+    "src/voxrelay/pii/lang/tr/validators.py",
+    "src/voxrelay/pii/lang/tr/pack.py",
+    "src/voxrelay/pii/lang/en/__init__.py",
+    "src/voxrelay/pii/lang/en/numbers.py",
+    "src/voxrelay/pii/lang/en/temporal.py",
+    "src/voxrelay/pii/lang/en/validators.py",
+    "src/voxrelay/pii/lang/en/context.py",
+    "src/voxrelay/pii/lang/en/detect.py",
+    "src/voxrelay/pii/lang/en/emails.py",
+    "src/voxrelay/pii/lang/en/kinds.py",
+    "src/voxrelay/pii/lang/en/kinds_address.py",
+    "src/voxrelay/pii/lang/en/kinds_codes.py",
+    "src/voxrelay/pii/lang/en/names.py",
+    "src/voxrelay/pii/lang/en/pack.py",
+    "src/voxrelay/pii/lang/en/pieces.py",
+    "src/voxrelay/pii/lang/en/residual.py",
+    "src/voxrelay/pii/lang/en/context_expiry.py",
+    "src/voxrelay/pii/lang/en/context_glued.py",
+    "src/voxrelay/pii/lang/en/kinds_birth.py",
+    "src/voxrelay/pii/lang/en/kinds_index.py",
+    "src/voxrelay/steps/base.py",  # `require_pack`: every step's language refusal
+)
 PII_STRICT = TASK_4_1_STRICT
 
 
@@ -113,7 +141,8 @@ def test_strict_modules_are_the_security_critical_ones_at_100_percent() -> None:
 
     actual: dict[str, float] = _load().STRICT_MODULES
     assert {key: actual[key] for key in expected} == expected
-    # only the Task 4.2, 4.4, 4.5, 4.6, Phase 5, Phase 6, Task 7.1 and Task 8.1 groups may join
+    # only the Task 4.2, 4.4, 4.5, 4.6, Phase 5, Phase 6, Task 7.1, Task 8.1 and language pack
+    # groups may join
     assert set(actual) - set(expected) <= {
         *TASK_4_2_STRICT,
         *TASK_4_4_STRICT,
@@ -128,6 +157,7 @@ def test_strict_modules_are_the_security_critical_ones_at_100_percent() -> None:
         *TASK_6_2B_STRICT,
         *TASK_7_1_STRICT,
         *TASK_8_1_STRICT,
+        *LANG_PACKS_STRICT,
     }
     assert set(actual.values()) == {100.0}
 

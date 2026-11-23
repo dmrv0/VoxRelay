@@ -25,9 +25,9 @@ from voxrelay.llm.groq import (
 from voxrelay.llm.model import (
     NAMES_JSON_SCHEMA,
     NAMES_SCHEMA_NAME,
-    NAMES_SYSTEM_PROMPT,
     NameRequest,
     NamesReply,
+    names_prompt,
 )
 from voxrelay.queue.errors import PermanentError, RateLimitedError, StepError, TransientError
 from voxrelay.stt.groq import GROQ_BASE_URL as STT_BASE_URL
@@ -78,9 +78,9 @@ def test_constants_follow_the_brief() -> None:
         "required": ["names"],
         "additionalProperties": False,
     }
-    assert "Turkish customer-service phone call" in NAMES_SYSTEM_PROMPT
+    assert "Turkish customer-service phone call" in names_prompt("tr")
     for phrase in ("exactly as written", "Do not return", "Bey or Hanım", "square brackets"):
-        assert phrase in NAMES_SYSTEM_PROMPT
+        assert phrase in names_prompt("tr")
 
 
 def test_stt_module_keeps_exporting_the_base_url() -> None:
@@ -121,7 +121,7 @@ def test_request_body_and_headers() -> None:
         "reasoning_effort": "low",
         "max_completion_tokens": 1024,
         "messages": [
-            {"role": "system", "content": NAMES_SYSTEM_PROMPT},
+            {"role": "system", "content": names_prompt("tr")},
             {"role": "user", "content": REQUEST.text},
         ],
         "response_format": {

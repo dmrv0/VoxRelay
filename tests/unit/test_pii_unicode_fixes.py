@@ -20,7 +20,8 @@ from tests.pii_gen import (
     tckn_digits,
     tr_upper,
 )
-from voxrelay.pii.detect import scan_numbers
+from voxrelay.pii.lang.tr.detect import scan_numbers
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import MaskedTranscript, mask_source, verify_masked
 from voxrelay.pii.model import Detector, PiiType
 from voxrelay.stt.clean import SourceText, source_text
@@ -42,8 +43,8 @@ def pipeline(text: str) -> tuple[SourceText, MaskedTranscript]:
         language="tr",
         duration_s=3.0,
     )
-    source = source_text(transcript)
-    return source, mask_source(source, [])
+    source = source_text(transcript, language="tr")
+    return source, mask_source(source, [], pack=TURKISH)
 
 
 def in_script(digits: str, zero: int) -> str:
@@ -118,7 +119,7 @@ def test_same_pii_is_found_in_every_variant(variant: Variant) -> None:
     assert entity.type is variant.kind
     assert source.text[entity.raw_start : entity.raw_end] == variant.number
     assert unicodedata.is_normalized("NFC", source.text)
-    verify_masked(masked.text)
+    verify_masked(masked.text, pack=TURKISH)
 
 
 def _transforms() -> dict[str, str]:
@@ -189,7 +190,7 @@ def test_source_text_is_nfc_and_offsets_index_it() -> None:
     second = unicodedata.normalize("NFD", "İyi çalışma")
     assert first != nfc(first)
 
-    source = source_text(_transcript(first, second))
+    source = source_text(_transcript(first, second), language="tr")
 
     assert source.text == nfc(first) + " " + nfc(second)
     texts = [source.text[seg.char_start : seg.char_end] for seg in source.segments]
@@ -200,14 +201,14 @@ def test_source_text_is_nfc_and_offsets_index_it() -> None:
     "zero_width", ["\u200b", "\u200c\u200d", "\ufeff", "\u200b\u200c\u200d\ufeff"]
 )
 def test_zero_width_only_segments_are_dropped(zero_width: str) -> None:
-    source = source_text(_transcript("merhaba", zero_width, "tamam"))
+    source = source_text(_transcript("merhaba", zero_width, "tamam"), language="tr")
 
     assert source.text == "merhaba tamam"
     assert [(s.char_start, s.char_end) for s in source.segments] == [(0, 7), (8, 13)]
 
 
 def test_a_transcript_of_zero_width_characters_only_is_empty() -> None:
-    source = source_text(_transcript("\u200b", "\ufeff\u200d"))
+    source = source_text(_transcript("\u200b", "\ufeff\u200d"), language="tr")
 
     assert source.text == ""
     assert source.segments == ()

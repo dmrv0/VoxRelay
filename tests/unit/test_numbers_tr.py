@@ -4,7 +4,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from voxrelay.pii.numbers_tr import NUMBER_WORDS, normalize_numbers
+from voxrelay.pii.lang.tr.numbers import NUMBER_WORDS, normalize_numbers
 from voxrelay.pii.text import tr_casefold
 
 MARKER = "SENTETIKMARKERQX"

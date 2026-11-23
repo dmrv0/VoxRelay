@@ -4,9 +4,11 @@ Order inside the step (no database transaction across the slow LLM call):
 
 1. one short `ctx.tx()` reads `masked_text` (never a `raw_*` column: this module builds no cipher)
    and the recording's current extraction, then closes;
-2. with no transaction open: check the lease, ask the extractor once, check the lease again,
-   re-mask the English summary and the meeting phrase (`mask_text`, reference year of the call)
-   and verify them;
+2. with no transaction open: pick the language pack of `transcripts.language` (none serves it:
+   `permanent` `language_unsupported`, no model call), check the lease, ask the extractor once
+   (the prompt of that language), check the lease again, re-mask the English summary with every
+   summary pack to their shared fixed point and the meeting phrase with the call's pack
+   (`mask_with_packs`, reference year of the call) and verify them;
 3. the DELETE and INSERT of `meetings`, `complaints` and `extractions` (the meeting resolved
    by the pure `resolve_request`, with its frozen booking note) are the step's `persist`: they
    run in the fenced transaction right after `advance`, so the frozen summary and the job moving on
@@ -40,11 +42,14 @@ from voxrelay.llm.extract_model import (
     IntentExtractor,
 )
 from voxrelay.logging import get_logger
-from voxrelay.pii.masker import MaskIncomplete, mask_text, reference_year, verify_masked
+from voxrelay.pii.lang import LanguagePack
+from voxrelay.pii.lang.en.pack import ENGLISH
+from voxrelay.pii.lang.tr.pack import TURKISH
+from voxrelay.pii.masker import MaskIncomplete, mask_with_packs, reference_year
 from voxrelay.queue.errors import PermanentError
 from voxrelay.scheduling.model import RequestedWindow, Unresolved
 from voxrelay.scheduling.resolve import booking_note, resolve_request
-from voxrelay.steps.base import StepContext, StepResult
+from voxrelay.steps.base import StepContext, StepResult, require_pack
 
 MAX_EXTRACT_CHARS: Final = 10_000
 
@@ -75,6 +80,11 @@ VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 _INSERT_COMPLAINT: Final = (
     "INSERT INTO complaints (tenant_id, recording_id, summary) VALUES (%s, %s, %s)"
 )
+
+# The packs the complaint summary is masked and verified with, in order. The summary is always
+# English (the prompt asks for it in every language), whatever the call's language, and may repeat
+# the caller's Turkish words: both packs' rules run on it (`mask_with_packs`).
+_SUMMARY_PACKS: Final[tuple[LanguagePack, ...]] = (TURKISH, ENGLISH)
 
 NOT_REWINDABLE: Final = "not_rewindable"
 _NOT_REWINDABLE_MESSAGE: Final = "recording has crm writes"
@@ -164,17 +174,19 @@ def _load(ctx: StepContext) -> _Row:
     return _Row(text, row[2], masker_version, recorded_at, year, current, written)
 
 
-def _remask(extraction: CallExtraction, year: int) -> CallExtraction:
-    """Mask the summary and the phrase again: the model may have repeated or invented PII."""
+def _remask(extraction: CallExtraction, year: int, pack: LanguagePack) -> CallExtraction:
+    """Mask the summary and the phrase again: the model may have repeated or invented PII.
+
+    The summary goes through every pack of `_SUMMARY_PACKS` to their shared fixed point, the
+    phrase (the caller's own words) through the call's `pack`; each is verified with its packs.
+    """
     meeting, complaint = extraction.meeting, extraction.complaint
     summary, phrase = complaint.summary, meeting.raw_phrase
     try:
         if summary is not None:
-            summary = mask_text(summary, (), reference_year=year).text
-            verify_masked(summary, year)
+            summary = mask_with_packs(summary, _SUMMARY_PACKS, reference_year=year)
         if phrase is not None:
-            phrase = mask_text(phrase, (), reference_year=year).text
-            verify_masked(phrase, year)
+            phrase = mask_with_packs(phrase, (pack,), reference_year=year)
     except MaskIncomplete:
         raise PermanentError("mask_incomplete", "masking left detectable pii") from None
     return extraction.model_copy(
@@ -207,15 +219,16 @@ class ExtractStep:
 
     def _extract(self, ctx: StepContext, row: _Row) -> CallExtraction:
         """Ask the extractor (no transaction open) and re-mask what it answered."""
+        pack = require_pack(row.language)  # before the model call: no quota on a refused language
         if row.text.strip() == "":
             return CallExtraction.empty()
         if len(row.text) > self.max_chars:
             raise PermanentError("transcript_too_long", "transcript exceeds the extraction limit")
         ctx.check_lease()
-        request = ExtractRequest(ctx.lease.recording_id, row.text, row.language)
+        request = ExtractRequest(ctx.lease.recording_id, row.text, pack.code)
         answer = self.extractor.extract(request)
         ctx.check_lease()
-        return _remask(answer, row.year)
+        return _remask(answer, row.year, pack)
 
     def __call__(self, ctx: StepContext) -> StepResult:
         row = _load(ctx)

@@ -6,6 +6,8 @@ queue's error classes (`voxrelay.httpx_errors`)
 and carry only status numbers and fixed codes, never anything the provider sent:
 
 - a missing or unusable key is `permanent` `auth` and no request is sent (see `groq_common`);
+- the system prompt is the one of the request's language pack (`pack_for(language).code`); a
+  language no pack serves is `permanent` `language_unsupported` and no request is sent;
 - 429 is `rate_limited` and honours `retry-after`, with no retry inside the step; 401/403 are
   `permanent` `auth`; 408/5xx `transient`; other 4xx `permanent`;
 - a transport failure is `transient` (an LLM call has no side effect but tokens); one httpx does
@@ -29,16 +31,22 @@ from voxrelay.httpx_errors import status_step_error, transport_step_error
 from voxrelay.llm.extract_model import (
     EXTRACTION_JSON_SCHEMA,
     EXTRACTION_SCHEMA_NAME,
-    EXTRACTION_SYSTEM_PROMPT,
     CallExtraction,
     ExtractRequest,
+    extraction_prompt,
 )
 from voxrelay.llm.model import (
     NAMES_JSON_SCHEMA,
     NAMES_SCHEMA_NAME,
-    NAMES_SYSTEM_PROMPT,
     NameRequest,
     NamesReply,
+    names_prompt,
+)
+from voxrelay.pii.lang import (
+    LANGUAGE_UNSUPPORTED,
+    LANGUAGE_UNSUPPORTED_MESSAGE,
+    UnsupportedLanguage,
+    pack_for,
 )
 from voxrelay.queue.errors import PermanentError
 
@@ -219,6 +227,19 @@ def complete_validated[M: BaseModel](  # noqa: PLR0913 - the request fields plus
     raise PermanentError(BAD_RESPONSE_CODE, _BAD_RESPONSE_MESSAGE)
 
 
+def _pack_code(language: str) -> str:
+    """The pack code whose prompt `language` gets; `permanent` `language_unsupported` if none.
+
+    The steps refuse such a language before they call; this keeps the adapter from ever sending
+    a prompt of another language. The error carries no value and no cause.
+    """
+    try:
+        return pack_for(language).code
+    except UnsupportedLanguage:
+        pass
+    raise PermanentError(LANGUAGE_UNSUPPORTED, LANGUAGE_UNSUPPORTED_MESSAGE)
+
+
 class _GroqProvider:
     """Shared identity of the Groq-backed providers."""
 
@@ -253,7 +274,7 @@ class GroqNameDetector(_GroqProvider):
         reply = complete_validated(
             self._chat,
             model=self._model,
-            system=NAMES_SYSTEM_PROMPT,
+            system=names_prompt(_pack_code(request.language)),
             user=request.text,
             schema_name=NAMES_SCHEMA_NAME,
             schema=NAMES_JSON_SCHEMA,
@@ -274,7 +295,7 @@ class GroqIntentExtractor(_GroqProvider):
         return complete_validated(
             self._chat,
             model=self._model,
-            system=EXTRACTION_SYSTEM_PROMPT,
+            system=extraction_prompt(_pack_code(request.language)),
             user=request.text,
             schema_name=EXTRACTION_SCHEMA_NAME,
             schema=EXTRACTION_JSON_SCHEMA,

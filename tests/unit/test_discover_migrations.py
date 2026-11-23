@@ -21,12 +21,14 @@ REAL_FILES = [
     "0011_meetings_unresolved_check.sql",
     "0012_rate_limits.sql",
     "0013_crm_actions.sql",
+    "0014_api_grants.sql",
 ]
 # Task 5.1: migration 0009 adds `extractions` and `complaints`; Task 5.2: 0010 adds `meetings`;
 # 0011 tightens its `meetings_unresolved` check (a NULL reason no longer passes); Task 6.1: 0012
 # adds the shared `rate_limits` table; Task 6.2: 0013 adds the `crm_actions` outbox; Task 7.1: 0014
-# grants the read API its column-level SELECTs.
-LATEST_VERSION = 14
+# grants the read API its column-level SELECTs; the English language pack: 0015 adds the SSN, NINO
+# and POSTCODE entity types.
+LATEST_VERSION = 15
 
 
 def _touch(directory: Path, *names: str) -> None:
@@ -66,7 +68,7 @@ def test_discover_sorts_by_version_and_checksums_file_bytes(tmp_path: Path) -> N
 def test_real_migrations_directory_has_the_expected_files() -> None:
     found = discover(MIGRATIONS_DIR)
 
-    assert [m.version for m in found] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, LATEST_VERSION]
+    assert [m.version for m in found] == [*range(1, LATEST_VERSION), LATEST_VERSION]
     assert [m.path.name for m in found[:-1]] == REAL_FILES
-    assert found[-1].path.name == "0014_api_grants.sql"
+    assert found[-1].path.name == "0015_pii_types_en.sql"
     assert found[-1].path.name.endswith(".sql")

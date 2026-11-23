@@ -7,15 +7,16 @@ import pytest
 from hypothesis import given
 
 from tests.pii_gen import booking_with_keyword
+from voxrelay.pii.lang.tr.numbers import normalize_numbers
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import deterministic_spans, mask_text, verify_masked
 from voxrelay.pii.model import PiiType
-from voxrelay.pii.numbers_tr import normalize_numbers
 
 CALL_YEAR = 2027  # the year of the recordings: dates in it are bookings, not birth dates
 
 
 def _types(text: str) -> list[PiiType]:
-    return [entity.type for entity in mask_text(text).entities]
+    return [entity.type for entity in mask_text(text, pack=TURKISH).entities]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -36,7 +37,7 @@ def _types(text: str) -> list[PiiType]:
     ],
 )
 def test_booking_dates_next_to_address_and_birthday_words_are_untouched(text: str) -> None:
-    masked = mask_text(text, reference_year=CALL_YEAR)
+    masked = mask_text(text, reference_year=CALL_YEAR, pack=TURKISH)
 
     assert masked.text == text
     assert masked.entities == ()
@@ -54,14 +55,14 @@ def test_booking_dates_next_to_address_and_birthday_words_are_untouched(text: st
     ],
 )
 def test_real_addresses_are_masked_and_the_booking_after_them_stays(text: str, kept: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert "[ADDRESS]" in masked.text
     assert kept in masked.text
     for leaked in ("Papatya", "papatya", "Gül", "Atatürk", "Sokak", "sokağı", "Bulvarı"):
         assert leaked not in masked.text
-    assert mask_text(masked.text).text == masked.text
-    verify_masked(masked.text)
+    assert mask_text(masked.text, pack=TURKISH).text == masked.text
+    verify_masked(masked.text, pack=TURKISH)
 
 
 @pytest.mark.parametrize(
@@ -74,7 +75,7 @@ def test_real_addresses_are_masked_and_the_booking_after_them_stays(text: str, k
     ],
 )
 def test_a_street_word_alone_is_not_an_address_when_nothing_names_it(text: str) -> None:
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 @pytest.mark.parametrize(
@@ -91,14 +92,14 @@ def test_a_street_word_alone_is_not_an_address_when_nothing_names_it(text: str) 
     ],
 )
 def test_birth_dates_in_turkish_orders_are_masked(text: str, expected: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text == expected
     assert [e.type for e in masked.entities] == [PiiType.DOB]
 
 
 def test_spoken_two_digit_year_birth_date_is_masked_whole() -> None:
-    masked = mask_text("doğum tarihim on beş mart seksen beş").text
+    masked = mask_text("doğum tarihim on beş mart seksen beş", pack=TURKISH).text
 
     assert masked == "doğum tarihim [DOB]"
 
@@ -109,11 +110,11 @@ def test_a_booking_phrase_near_any_keyword_family_stays_byte_identical(
 ) -> None:
     text, phrase = case
 
-    masked = mask_text(text, reference_year=CALL_YEAR).text
+    masked = mask_text(text, reference_year=CALL_YEAR, pack=TURKISH).text
 
     assert phrase in masked
-    assert mask_text(masked, reference_year=CALL_YEAR).text == masked
-    verify_masked(masked, CALL_YEAR)
+    assert mask_text(masked, reference_year=CALL_YEAR, pack=TURKISH).text == masked
+    verify_masked(masked, CALL_YEAR, pack=TURKISH)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -131,14 +132,14 @@ def test_a_booking_phrase_near_any_keyword_family_stays_byte_identical(
     ],
 )
 def test_times_day_lists_and_numeric_dates_near_a_keyword_are_untouched(text: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text == text
-    assert deterministic_spans(text) == ()
+    assert deterministic_spans(text, pack=TURKISH) == ()
 
 
 def test_a_phone_next_to_a_time_still_goes_and_the_time_stays() -> None:
-    masked = mask_text("telefonum 0532 123 45 67, randevu saat 14.30 olsun").text
+    masked = mask_text("telefonum 0532 123 45 67, randevu saat 14.30 olsun", pack=TURKISH).text
 
     assert masked == "telefonum [PHONE], randevu saat 14.30 olsun"
 
@@ -158,7 +159,7 @@ def test_a_phone_next_to_a_time_still_goes_and_the_time_stays() -> None:
     ],
 )
 def test_amounts_near_a_keyword_are_untouched(text: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text == text
 
@@ -172,7 +173,7 @@ def test_a_digit_group_followed_by_bin_is_one_value() -> None:
 
 
 def test_an_account_number_next_to_an_amount_still_goes() -> None:
-    masked = mask_text("hesabım 1234567890 ve 12 bin 500 lira").text
+    masked = mask_text("hesabım 1234567890 ve 12 bin 500 lira", pack=TURKISH).text
 
     assert masked == "hesabım [NUMBER] ve 12 bin 500 lira"
 
@@ -192,7 +193,7 @@ def test_an_account_number_next_to_an_amount_still_goes() -> None:
     ],
 )
 def test_currency_codes_and_bare_two_letter_groups_are_not_plates(text: str) -> None:
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 @pytest.mark.parametrize(
@@ -206,4 +207,4 @@ def test_currency_codes_and_bare_two_letter_groups_are_not_plates(text: str) -> 
 def test_plates_with_a_keyword_or_three_letters_or_one_letter_are_masked(
     text: str, expected: str
 ) -> None:
-    assert mask_text(text).text == expected
+    assert mask_text(text, pack=TURKISH).text == expected

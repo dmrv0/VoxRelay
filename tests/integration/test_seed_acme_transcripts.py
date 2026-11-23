@@ -51,7 +51,8 @@ def test_seed_acme_writes_masked_synthetic_transcripts(admin_conn: Conn, app_con
         plain = source_text(
             transcript_from_bytes(
                 fixed_cipher().open(sealed, transcript_aad("acme", row["recording_id"]))
-            )
+            ),
+            language=row["language"],
         ).text
         entities = admin_conn.execute(
             "SELECT type, raw_start, raw_end FROM pii_entities WHERE recording_id = %s",

@@ -2,11 +2,12 @@
 
 import pytest
 
-from voxrelay.pii.context import context_spans
-from voxrelay.pii.detect import DigitRun
+from voxrelay.pii.lang.tr.context import context_spans
+from voxrelay.pii.lang.tr.detect import DigitRun
+from voxrelay.pii.lang.tr.numbers import is_number_word, normalize_numbers
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import mask_text
 from voxrelay.pii.model import Detector, PiiType, Span
-from voxrelay.pii.numbers_tr import is_number_word, normalize_numbers
 from voxrelay.pii.text import ascii_fold
 
 
@@ -68,7 +69,7 @@ def test_words_false_keeps_number_words_but_still_folds_unicode() -> None:
 def test_a_ben_name_after_a_masked_number_is_still_masked_in_place() -> None:
     text = "telefonum 0532 123 45 67 tamam. Ben Saat, saat dört."
 
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
     assert masked == "telefonum [PHONE] tamam. Ben [NAME], saat dört."
 
@@ -76,19 +77,21 @@ def test_a_ben_name_after_a_masked_number_is_still_masked_in_place() -> None:
 def test_a_ben_name_between_two_masked_values() -> None:
     text = "kart 4111 1111 1111 1111 Ben Lale iban TR33 0006 1005 1978 6457 8413 26 lale"
 
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
     assert masked == "kart [CARD] Ben [NAME] iban [IBAN] lale"
 
 
 def test_a_ben_name_the_llm_also_names_is_masked_everywhere() -> None:
-    assert mask_text("Ben Lale, lale geldi", ["Lale"]).text == "Ben [NAME], [NAME] geldi"
+    assert (
+        mask_text("Ben Lale, lale geldi", ["Lale"], pack=TURKISH).text == "Ben [NAME], [NAME] geldi"
+    )
 
 
 def test_a_card_shaped_slice_of_an_iban_dictated_with_pauses_is_not_masked_alone() -> None:
     text = "IBAN TR 4700 ııı 00000 00000000 0000000 tamam"
 
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
     assert not any(char.isdigit() for char in masked)
     assert masked.startswith("IBAN [")
@@ -98,7 +101,7 @@ def test_a_card_shaped_slice_of_an_iban_dictated_with_pauses_is_not_masked_alone
 def test_a_run_after_a_non_filler_word_is_not_part_of_the_iban_chain() -> None:
     text = "TR 4700 ve sonra 4111 1111 1111 1111"
 
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
     assert "[CARD]" in masked
 
@@ -106,7 +109,7 @@ def test_a_run_after_a_non_filler_word_is_not_part_of_the_iban_chain() -> None:
 def test_a_run_reaching_into_an_email_keeps_its_digits_outside_it() -> None:
     text = "kimlik numaram 10000000145, on kişi zeynep.kaya@example.com "
 
-    assert mask_text(text).text == "kimlik numaram [NUMBER], [EMAIL] "
+    assert mask_text(text, pack=TURKISH).text == "kimlik numaram [NUMBER], [EMAIL] "
 
 
 def test_the_piece_of_a_run_between_two_claimed_spans_without_digits_is_ignored() -> None:

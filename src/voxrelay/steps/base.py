@@ -28,6 +28,14 @@ from psycopg import Connection
 from psycopg.rows import TupleRow
 
 from voxrelay.db.tenancy import tenant_tx
+from voxrelay.pii.lang import (
+    LANGUAGE_UNSUPPORTED,
+    LANGUAGE_UNSUPPORTED_MESSAGE,
+    LanguagePack,
+    UnsupportedLanguage,
+    pack_for,
+)
+from voxrelay.queue.errors import PermanentError
 from voxrelay.queue.model import Lease, Step
 
 
@@ -57,3 +65,17 @@ class StepResult:
 
 StepHandler = Callable[[StepContext], StepResult]
 Registry = Mapping[Step, StepHandler]
+
+
+def require_pack(language: str) -> LanguagePack:
+    """The language pack of a stored language tag; `permanent` `language_unsupported` if none.
+
+    Every step that works on a recording's text calls this before any provider call: a language
+    no pack serves can never be masked, so it fails once, visibly, and spends nothing. The error
+    carries neither the value nor a cause.
+    """
+    try:
+        return pack_for(language)
+    except UnsupportedLanguage:
+        pass
+    raise PermanentError(LANGUAGE_UNSUPPORTED, LANGUAGE_UNSUPPORTED_MESSAGE)

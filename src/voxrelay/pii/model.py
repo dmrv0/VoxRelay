@@ -1,4 +1,4 @@
-"""Types shared by the PII detectors: kinds, detectors, character spans, placeholders."""
+"""Types shared by the PII detectors: kinds, detectors, spans, name patterns, placeholders."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -19,6 +19,9 @@ class PiiType(StrEnum):
     PLATE = "PLATE"
     DOB = "DOB"
     ADDRESS = "ADDRESS"
+    SSN = "SSN"  # US Social Security number
+    NINO = "NINO"  # UK National Insurance number
+    POSTCODE = "POSTCODE"  # UK postcode
 
 
 class Detector(StrEnum):
@@ -67,6 +70,23 @@ class Ranged(Protocol):
 
     @property
     def end(self) -> int: ...
+
+
+@dataclass(frozen=True)
+class WeakHit:
+    """A weak pattern name (Turkish `ben X`): its text and where it stands in the searched text."""
+
+    name: str
+    start: int
+    end: int
+
+
+@dataclass(frozen=True)
+class Patterns:
+    """The names a language pack's patterns introduce in a text."""
+
+    strong: tuple[str, ...]  # masked at every occurrence, first seen, deduplicated
+    weak: tuple[WeakHit, ...]  # masked only where they stand
 
 
 def overlaps(start: int, end: int, ranges: Sequence[Ranged]) -> bool:

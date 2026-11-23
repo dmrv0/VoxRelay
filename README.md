@@ -9,8 +9,10 @@ transcribe  →  mask  →  extract  →  crm_sync
 (Whisper)     (PII out)  (meeting? complaint?)  (bookings, complaints)
 ```
 
-It is built for Turkish calls (masking of Turkish ID numbers, IBANs, phone numbers and spoken
-numbers; Turkish dates like "haftaya salı saat dörtte"), multi-tenant from the start, and made
+It is built for Turkish and English calls (masking of Turkish ID numbers, IBANs, US/UK phone
+numbers, cards, SSNs, UK National Insurance numbers and postcodes, spoken numbers and e-mail
+addresses; dates like "haftaya salı saat dörtte" or "next Tuesday at 4 pm"), multi-tenant from
+the start, and made
 so that no recording is ever lost: every call moves through a Postgres-backed queue, each step's
 result is stored before the next starts, and a failed call can be reprocessed from the step where
 it failed.
@@ -72,8 +74,9 @@ switching to real providers.
                     "recorded_at": "2027-03-01T09:12:10+03:00"}]}
    ```
 
-   `recorded_at` matters: "yarın" or "salı" is resolved against the time of the call, never
-   against today. Then point VoxRelay at it in `.env`:
+   `language` picks the rules: `tr` or `en` (`en-US`, `en-GB` work too); any other language
+   fails visibly instead of being masked with the wrong rules. `recorded_at` matters: "yarın" or
+   "next Tuesday" is resolved against the time of the call, never against today. Then point VoxRelay at it in `.env`:
 
    ```bash
    MANIFEST_PATH=/path/to/calls/manifest.json
@@ -163,7 +166,10 @@ with `STT_PROVIDER=fake`), `LLM_MODEL` (default `openai/gpt-oss-120b`), `LOG_LEV
 
 ## Limits
 
-- Turkish only: the masking rules, the date parsing and the prompts are written for Turkish.
+- Turkish and English only. English was built and tested on synthetic calls (and fictional
+  calls from `scripts/make_tts_calls.py`, macOS `say`), not on real recordings yet.
+- English: "next Tuesday" is the coming Tuesday; "a week on Tuesday" is not mapped. Names said
+  only in passing ("my wife Jenny") are left to the name model. Times are in Europe/Istanbul.
 - The Groq free tier is rate-limited: 429s are waited out without using up a retry, but a large
   batch takes time.
 - Masking is rules plus a small model for names; it prefers over-masking to leaking, but no

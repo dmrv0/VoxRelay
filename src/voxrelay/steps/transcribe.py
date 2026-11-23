@@ -14,8 +14,11 @@ touching the file or the provider (reprocess after a later failure, a retry afte
 acknowledgement). Every recording is its own call: nothing is looked up by audio hash.
 
 The provider gets the verified bytes (`SttRequest.audio`), never a path, so what is sent is exactly
-what was hashed. Only ids are logged; the transcript text exists in memory inside this function
-and leaves it only as ciphertext. Every audio problem is `permanent` (see `voxrelay.stt.audio`).
+what was hashed. A language no pack serves (`voxrelay.pii.lang`) is `permanent`
+`language_unsupported` before the audio is read; the provider gets the pack code, the lower-cased
+primary subtag (`en-US` is `en`), and `transcripts.language` keeps the recording's tag as given.
+Only ids are logged; the transcript text exists in memory inside this function and leaves it only
+as ciphertext. Every audio problem is `permanent` (see `voxrelay.stt.audio`).
 """
 
 import os
@@ -32,7 +35,7 @@ from voxrelay.crypto import Sealed, TranscriptCipher, transcript_aad
 from voxrelay.ingest import IngestError, locate_audio, open_audio_nofollow
 from voxrelay.logging import get_logger
 from voxrelay.queue.errors import PermanentError
-from voxrelay.steps.base import StepContext, StepResult
+from voxrelay.steps.base import StepContext, StepResult, require_pack
 from voxrelay.stt.audio import MAX_AUDIO_BYTES, AudioError, AudioIssue, WavInfo, preflight
 from voxrelay.stt.model import (
     LANGUAGE_RE,
@@ -179,9 +182,10 @@ class TranscribeStep:
         lease = ctx.lease
         if LANGUAGE_RE.match(rec.language) is None:  # the table would refuse it after the STT call
             raise PermanentError("language_invalid", "language code not allowed")
+        code = require_pack(rec.language).code  # no STT money on a recording nobody can mask
         data, info = self._verified_audio(rec)
         ctx.check_lease()
-        request = SttRequest(lease.recording_id, data, info.duration_s, rec.language)
+        request = SttRequest(lease.recording_id, data, info.duration_s, code)
         transcript = self.stt.transcribe(request)
         aad = transcript_aad(lease.tenant_id, lease.recording_id)
         sealed = self.cipher.seal(transcript_to_bytes(transcript), aad)

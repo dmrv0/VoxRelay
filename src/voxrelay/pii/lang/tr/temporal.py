@@ -8,7 +8,7 @@ numbers, literal `@` addresses, a birth date after `doğum tarih...` or `doğdum
 LLM gave are not fuzzy; they ignore this module.
 
 The expressions, written or spoken, found on the number-normalized copy and mapped back to raw
-offsets (see `voxrelay.pii.numbers_tr`; `on dört` is `14` there):
+offsets (see `voxrelay.pii.lang.tr.numbers`; `on dört` is `14` there):
 
 - clock times: `14:30`, `14.30`, `saat 14`, `saat 14 buçuk`, `saat 14.30`, an hour with a time
   suffix (`14'te`, `14te`, `on dörtte`, `üç buçukta`), lists and ranges (`saat on, on bir ya da
@@ -36,8 +36,9 @@ once and hands them to every detector.
 import re
 from typing import Final
 
+from voxrelay.pii.lang.tr.numbers import normalize_numbers
 from voxrelay.pii.model import Region
-from voxrelay.pii.numbers_tr import Normalized, normalize_numbers
+from voxrelay.pii.normalize import Normalized
 from voxrelay.pii.text import tr_casefold
 
 _MONTH_LIST: Final = "ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık"

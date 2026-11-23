@@ -24,9 +24,9 @@ from tests.fakes.groq_http import Recorder
 from voxrelay.llm.extract_model import (
     EXTRACTION_JSON_SCHEMA,
     EXTRACTION_SCHEMA_NAME,
-    EXTRACTION_SYSTEM_PROMPT,
     CallExtraction,
     ExtractRequest,
+    extraction_prompt,
 )
 from voxrelay.llm.groq import (
     DEFAULT_EXTRACT_MODEL,
@@ -87,7 +87,7 @@ def test_request_body() -> None:
         "reasoning_effort": "low",
         "max_completion_tokens": 2048,
         "messages": [
-            {"role": "system", "content": EXTRACTION_SYSTEM_PROMPT},
+            {"role": "system", "content": extraction_prompt("tr")},
             {"role": "user", "content": MASKED},
         ],
         "response_format": {

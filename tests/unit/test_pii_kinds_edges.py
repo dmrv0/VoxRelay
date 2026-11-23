@@ -2,7 +2,8 @@
 
 import pytest
 
-from voxrelay.pii.kinds import kind_spans
+from voxrelay.pii.lang.tr.kinds import kind_spans
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import mask_text
 from voxrelay.pii.model import Detector, PiiType, Span
 
@@ -18,7 +19,7 @@ TWO_ADDRESSES = 2
     ],
 )
 def test_lower_case_plate_shape_without_a_nearby_keyword_is_left_alone(text: str) -> None:
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 def test_upper_case_plate_needs_no_keyword_and_uses_the_regex_detector() -> None:
@@ -56,7 +57,7 @@ def test_a_birth_date_overlapping_a_taken_span_is_skipped() -> None:
 def test_abbreviations_between_capitalised_words_are_street_keywords(
     text: str, expected: str
 ) -> None:
-    assert mask_text(text).text == expected
+    assert mask_text(text, pack=TURKISH).text == expected
 
 
 @pytest.mark.parametrize(
@@ -69,18 +70,18 @@ def test_abbreviations_between_capitalised_words_are_street_keywords(
     ],
 )
 def test_abbreviations_without_capitalised_neighbours_are_not_addresses(text: str) -> None:
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 def test_an_abbreviation_before_a_capitalised_word_starts_an_address() -> None:
-    assert mask_text("Evim mah. Papatya sokağında").text == "[ADDRESS]"
+    assert mask_text("Evim mah. Papatya sokağında", pack=TURKISH).text == "[ADDRESS]"
 
 
 def test_extenders_after_the_token_cap_are_part_of_the_address() -> None:
     filler = " ".join(f"w{i}" for i in range(11))
     text = f"Gül Mahallesi {filler} no 5 daire 3 sonra tamam"
 
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
     assert masked == "[ADDRESS] sonra tamam"
 
@@ -88,19 +89,19 @@ def test_extenders_after_the_token_cap_are_part_of_the_address() -> None:
 def test_an_extender_at_the_very_end_does_not_run_past_the_text() -> None:
     filler = " ".join(f"w{i}" for i in range(11))
 
-    assert mask_text(f"Gül Mahallesi {filler} no").text == "[ADDRESS]"
+    assert mask_text(f"Gül Mahallesi {filler} no", pack=TURKISH).text == "[ADDRESS]"
 
 
 def test_extenders_never_start_an_address() -> None:
     text = "no 5 kat 3 daire 2 numaralı yer"
 
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 def test_two_addresses_in_one_text() -> None:
     text = "Gül Sokak 5. Sonra Papatya Caddesi 7 yani."
 
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
     assert masked.count("[ADDRESS]") == TWO_ADDRESSES
     assert "Papatya" not in masked
@@ -109,7 +110,7 @@ def test_two_addresses_in_one_text() -> None:
 def test_an_address_is_cut_around_a_number_inside_it() -> None:
     text = "Gül Mahallesi 5. sokak telefon 0532 123 45 67 Kadıköy"
 
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
     assert "[PHONE]" in masked
     assert "Kadıköy" not in masked

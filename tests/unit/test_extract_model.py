@@ -20,12 +20,12 @@ from tests.support import REPO_ROOT
 from voxrelay.llm.extract_model import (
     EXTRACTION_JSON_SCHEMA,
     EXTRACTION_SCHEMA_NAME,
-    EXTRACTION_SYSTEM_PROMPT,
     EXTRACTOR_VERSION,
     CallExtraction,
     DayType,
     ExtractRequest,
     Weekday,
+    extraction_prompt,
 )
 
 WEEKDAY = day_dict(type=DayType.WEEKDAY.value, weekday=Weekday.FRIDAY.value)
@@ -197,11 +197,11 @@ def test_schema_is_strict() -> None:
         assert frozenset(values) in enums, sorted(values)
 
 
-PROMPT_VERSION = 2  # the day-field definitions were added to the prompt
+PROMPT_VERSION = 3  # 2: the day-field definitions; 3: the English prompt
 
 
 def test_prompt_states_the_key_rules() -> None:
-    prompt = EXTRACTION_SYSTEM_PROMPT.lower()
+    prompt = extraction_prompt("tr").lower()
 
     for phrase in ("turkish", "[name]", "final", "hh:mm", "am/pm", "invent"):
         assert phrase in prompt, phrase
@@ -209,7 +209,7 @@ def test_prompt_states_the_key_rules() -> None:
 
 
 def test_prompt_defines_the_day_fields() -> None:
-    prompt = EXTRACTION_SYSTEM_PROMPT
+    prompt = extraction_prompt("tr")
 
     for phrase in (
         "`week_offset` is null for a bare weekday",

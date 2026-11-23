@@ -1,6 +1,6 @@
 """Task 4.1 builder edge tests: window cap, overlapping e-mails, placeholders (pure)."""
 
-from voxrelay.pii.detect import detect_emails, scan_numbers
+from voxrelay.pii.lang.tr.detect import detect_emails, scan_numbers
 from voxrelay.pii.model import PiiType, placeholder
 
 TOTAL_DIGITS = 40

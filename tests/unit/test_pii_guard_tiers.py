@@ -19,31 +19,32 @@ from tests.pii_temporal_gen import (
     luhn_digits,
     suffixed_number,
 )
+from voxrelay.pii.lang.tr.pack import TURKISH
+from voxrelay.pii.lang.tr.residual import has_number_residue
 from voxrelay.pii.masker import MASKER_VERSION, MaskIncomplete, mask_text, verify_masked
 from voxrelay.pii.model import PiiType
-from voxrelay.pii.residual import has_number_residue
 
 YEAR = 2027
 
 
 def _mask(text: str) -> str:
-    return mask_text(text, reference_year=YEAR).text
+    return mask_text(text, reference_year=YEAR, pack=TURKISH).text
 
 
 def _same(text: str) -> None:
-    masked = mask_text(text, reference_year=YEAR)
+    masked = mask_text(text, reference_year=YEAR, pack=TURKISH)
     assert masked.text == text
     assert masked.entities == ()
-    verify_masked(text, YEAR)
+    verify_masked(text, YEAR, pack=TURKISH)
 
 
 def _stable(text: str) -> None:
     assert _mask(text) == text
-    verify_masked(text, YEAR)
+    verify_masked(text, YEAR, pack=TURKISH)
 
 
 def test_the_masker_version_is_5() -> None:
-    assert MASKER_VERSION == 5  # noqa: PLR2004
+    assert MASKER_VERSION == 6  # noqa: PLR2004
 
 
 # ---------------------------------------------------------------------------------------------
@@ -126,7 +127,7 @@ def test_a_run_of_nine_digits_ending_in_a_suffixed_hour_trips_the_residual_signa
     ):
         assert has_number_residue(text)
         with pytest.raises(MaskIncomplete):
-            verify_masked(text, YEAR)
+            verify_masked(text, YEAR, pack=TURKISH)
 
 
 def test_the_residual_signal_ignores_short_runs_protected_runs_and_a_masked_number() -> None:
@@ -142,7 +143,7 @@ def test_the_residual_signal_ignores_short_runs_protected_runs_and_a_masked_numb
         "212 345 678 12 ya da 14'te",
     ):
         assert not has_number_residue(text), text
-        verify_masked(text, YEAR)
+        verify_masked(text, YEAR, pack=TURKISH)
 
 
 @given(
@@ -159,14 +160,14 @@ def test_a_valid_number_with_a_suffixed_last_group_is_masked_as_its_own_type(
     tail = f" {booking}" if side == "after" else ""
     text = f"{head}{keyword} {case.lead}{case.body}{case.suffix}.{tail}"
 
-    masked = mask_text(text, reference_year=YEAR).text
+    masked = mask_text(text, reference_year=YEAR, pack=TURKISH).text
 
     prefix = f"{head}{keyword} {case.lead}"
     assert masked.startswith(prefix)
     found = re.fullmatch(r"\[(\w+)\]" + re.escape(f"{case.suffix}.{tail}"), masked[len(prefix) :])
     assert found is not None
     assert PiiType(found.group(1)) in case.types
-    verify_masked(masked, YEAR)
+    verify_masked(masked, YEAR, pack=TURKISH)
 
 
 # ---------------------------------------------------------------------------------------------

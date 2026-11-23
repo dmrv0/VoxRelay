@@ -21,7 +21,7 @@ from voxrelay.db.migrate import MigrationError
 
 pytestmark = pytest.mark.db
 
-EXPECTED_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+EXPECTED_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 CONNECT_TIMEOUT_S = 15
 BAD_MIGRATION = "CREATE TABLE half_done (id int);\nSELECT 1 / 0;\n"
 

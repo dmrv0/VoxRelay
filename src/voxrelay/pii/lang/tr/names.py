@@ -14,7 +14,7 @@ the LLM also named X. `ben X'dan` and `ben X'da` (a place) never match.
 A calendar word the LLM names (`Kasım`, `Cuma`) is a name only next to a title (`Sayın Kasım`,
 `Cuma Bey`) or next to another masked name part (`Kasım Yılmaz`); everywhere else it is a date and
 stays. Names are matched on the detection copy of the text (digits, whitespace and every format
-character such as zero-width joiners folded, see `voxrelay.pii.numbers_tr`) and mapped back to raw
+character such as zero-width joiners folded, see `voxrelay.pii.normalize`) and mapped back to raw
 offsets.
 
 Every regex here is bounded or anchored at a word start: a 100,000-letter token costs linear time.
@@ -22,11 +22,11 @@ Every regex here is bounded or anchored at a word start: a 100,000-letter token 
 
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from typing import Final
 
-from voxrelay.pii.model import Detector, PiiType, Span
-from voxrelay.pii.numbers_tr import CF_CHARS, Normalized, normalize_numbers
+from voxrelay.pii.lang.tr.numbers import normalize_numbers
+from voxrelay.pii.model import Detector, Patterns, PiiType, Span, WeakHit
+from voxrelay.pii.normalize import CF_CHARS, Normalized
 from voxrelay.pii.text import ascii_fold, tr_casefold
 
 HONORIFICS: Final[frozenset[str]] = frozenset(
@@ -70,21 +70,6 @@ _NEIGHBOUR_CHARS: Final = 40
 _MIN_PART: Final = 2
 _MAX_PART: Final = 64
 _BAD_CHARS: Final = frozenset("[]@")
-
-
-@dataclass(frozen=True)
-class WeakHit:
-    """A `ben X` name: its text and where it stands in the text that was searched."""
-
-    name: str
-    start: int
-    end: int
-
-
-@dataclass(frozen=True)
-class Patterns:
-    strong: tuple[str, ...]  # masked at every occurrence, first seen, deduplicated
-    weak: tuple[WeakHit, ...]  # masked only where they stand
 
 
 def _capitalised(word: str) -> bool:

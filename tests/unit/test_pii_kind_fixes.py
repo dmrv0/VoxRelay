@@ -5,6 +5,7 @@ Synthetic, fictional values only.
 
 import pytest
 
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import deterministic_spans, mask_text, verify_masked
 from voxrelay.pii.model import PiiType, placeholder
 
@@ -20,8 +21,8 @@ BOOKING_PHRASES = (
 
 
 def _stable(masked: str) -> None:
-    assert mask_text(masked).text == masked
-    verify_masked(masked)
+    assert mask_text(masked, pack=TURKISH).text == masked
+    verify_masked(masked, pack=TURKISH)
 
 
 def test_new_entity_types_and_placeholders() -> None:
@@ -46,7 +47,7 @@ def test_new_entity_types_and_placeholders() -> None:
     ],
 )
 def test_licence_plates_after_the_keyword_are_masked(text: str, expected: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text == expected
     assert [e.type for e in masked.entities] == [PiiType("PLATE")]
@@ -62,7 +63,7 @@ def test_licence_plates_after_the_keyword_are_masked(text: str, expected: str) -
     ],
 )
 def test_birth_dates_after_the_keyword_are_masked(text: str, expected: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text == expected
     assert [e.type for e in masked.entities] == [PiiType("DOB")]
@@ -70,7 +71,7 @@ def test_birth_dates_after_the_keyword_are_masked(text: str, expected: str) -> N
 
 
 def test_spoken_birth_date_is_masked() -> None:
-    masked = mask_text("doğum tarihim on beş mart bin dokuz yüz seksen beş.").text
+    masked = mask_text("doğum tarihim on beş mart bin dokuz yüz seksen beş.", pack=TURKISH).text
 
     assert "[DOB]" in masked
     for leaked in ("mart", "seksen", "dokuz", "beş"):
@@ -81,24 +82,24 @@ def test_spoken_birth_date_is_masked() -> None:
 def test_booking_date_next_to_a_birth_date_is_untouched() -> None:
     text = "Doğum tarihim 15.03.1985. Randevu için 5 Kasım saat 14:00 uygun mu?"
 
-    assert mask_text(text).text == (
+    assert mask_text(text, pack=TURKISH).text == (
         "Doğum tarihim [DOB]. Randevu için 5 Kasım saat 14:00 uygun mu?"
     )
 
 
 @pytest.mark.parametrize("phrase", BOOKING_PHRASES)
 def test_booking_dates_and_times_stay_byte_identical(phrase: str) -> None:
-    masked = mask_text(phrase)
+    masked = mask_text(phrase, pack=TURKISH)
 
     assert masked.text == phrase
     assert masked.entities == ()
-    assert deterministic_spans(phrase) == ()
+    assert deterministic_spans(phrase, pack=TURKISH) == ()
 
 
 def test_address_is_masked_to_the_sentence_end() -> None:
     text = "Evim Gül Mahallesi Papatya Sokak numara 5 daire 3 Kadıköy. Teşekkürler."
 
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert ADDRESS_TAG in masked.text
     for leaked in ("Papatya", "Sokak", "daire", "Kadıköy"):
@@ -109,8 +110,8 @@ def test_address_is_masked_to_the_sentence_end() -> None:
 
 
 def test_address_with_cadde_and_bulvar_keywords() -> None:
-    first = mask_text("Atatürk Bulvarı no 12 kat 4 daire 8. İyi günler.").text
-    second = mask_text("Çiçek Caddesi Lale Apartmanı no 7. Tamam.").text
+    first = mask_text("Atatürk Bulvarı no 12 kat 4 daire 8. İyi günler.", pack=TURKISH).text
+    second = mask_text("Çiçek Caddesi Lale Apartmanı no 7. Tamam.", pack=TURKISH).text
 
     assert ADDRESS_TAG in first
     assert "Bulvarı" not in first
@@ -128,7 +129,7 @@ FILLER_TAIL = (
 
 
 def test_address_without_a_sentence_end_stops_after_twelve_tokens() -> None:
-    masked = mask_text("Gül Mahallesi " + " ".join(FILLER_TAIL)).text
+    masked = mask_text("Gül Mahallesi " + " ".join(FILLER_TAIL), pack=TURKISH).text
 
     assert ADDRESS_TAG in masked
     assert masked.endswith(" ".join(FILLER_TAIL[-4:]))
@@ -138,4 +139,4 @@ def test_address_without_a_sentence_end_stops_after_twelve_tokens() -> None:
 def test_plain_sentences_without_address_keywords_are_untouched() -> None:
     text = "Randevu için yarın saat üçte uygun mu? Teşekkürler, iyi günler."
 
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text

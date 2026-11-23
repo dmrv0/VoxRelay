@@ -17,8 +17,9 @@ from tests.pii_gen import (
     tr_upper,
     words_in,
 )
+from voxrelay.pii.lang.tr.names import usable_names
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import mask_text
-from voxrelay.pii.names import usable_names
 
 COMMON = (
     "saat",
@@ -67,7 +68,7 @@ def test_ben_x_masks_only_its_own_occurrence(word: str) -> None:
     cap = capitalized(word)
     text = f"Ben {cap} {FILL_ONE} {word} {FILL_TWO} {word}."
 
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text.startswith("Ben [NAME] ")
     assert _count(word, masked.text) == 2  # noqa: PLR2004
@@ -79,7 +80,7 @@ def test_ben_x_with_the_llm_naming_x_masks_every_occurrence(word: str) -> None:
     cap = capitalized(word)
     text = f"Ben {cap} {FILL_ONE} {word} {FILL_TWO} {word}."
 
-    masked = mask_text(text, [cap])
+    masked = mask_text(text, [cap], pack=TURKISH)
 
     assert _count(word, masked.text) == 0
     assert masked.text.count("[NAME]") == 3  # noqa: PLR2004
@@ -89,7 +90,7 @@ def test_ben_x_with_the_llm_naming_x_masks_every_occurrence(word: str) -> None:
 def test_ben_common_word_examples(word: str) -> None:
     text = f"Ben {word} bilgisi istiyorum, {word.lower()} kaçta, {word.lower()} uygun mu?"
 
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
     assert masked.startswith("Ben [NAME] bilgisi")
     assert masked.count(word.lower()) == 2  # noqa: PLR2004
@@ -105,18 +106,21 @@ def test_ben_place_with_an_ablative_or_locative_suffix_is_not_a_name(
 ) -> None:
     text = f"Ben {place}{apostrophe}{suffix} arıyorum."
 
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 @pytest.mark.parametrize("text", ["Ben Ankara'dan arıyorum", "Ben Ankara'dayım", "Ben İzmir'de"])
 def test_ben_place_examples(text: str) -> None:
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 def test_stronger_patterns_still_mask_every_occurrence() -> None:
     text = "Ben Lale geldim. Lale Hanım dedi. Sonra lale çıktı."
 
-    assert mask_text(text).text == "Ben [NAME] geldim. [NAME] Hanım dedi. Sonra [NAME] çıktı."
+    assert (
+        mask_text(text, pack=TURKISH).text
+        == "Ben [NAME] geldim. [NAME] Hanım dedi. Sonra [NAME] çıktı."
+    )
 
 
 @pytest.mark.parametrize(
@@ -131,13 +135,16 @@ def test_stronger_patterns_still_mask_every_occurrence() -> None:
     ],
 )
 def test_adim_ismim_sayin_patterns_keep_masking_every_occurrence(text: str, expected: str) -> None:
-    assert mask_text(text).text == expected
+    assert mask_text(text, pack=TURKISH).text == expected
 
 
 def test_ben_name_later_occurrence_stays_without_a_stronger_signal() -> None:
     text = "Ben Deniz, nasıl yardımcı olabilirim? Deniz'in dosyası hazır."
 
-    assert mask_text(text).text == "Ben [NAME], nasıl yardımcı olabilirim? Deniz'in dosyası hazır."
+    assert (
+        mask_text(text, pack=TURKISH).text
+        == "Ben [NAME], nasıl yardımcı olabilirim? Deniz'in dosyası hazır."
+    )
 
 
 # ---------------------------------------------------------------------------------------------
@@ -150,7 +157,7 @@ def test_llm_name_with_apostrophe_and_suffix_masks_every_bare_occurrence(
 ) -> None:
     text = f"{name} geldi, {name}{apostrophe}{suffix} gitti, {tr_upper(name)} dedi."
 
-    masked = mask_text(text, [f"{name}{apostrophe}{suffix}"])
+    masked = mask_text(text, [f"{name}{apostrophe}{suffix}"], pack=TURKISH)
 
     assert _count(name, masked.text) == 0
     assert masked.text.count("[NAME]") == 3  # noqa: PLR2004
@@ -174,7 +181,7 @@ def test_usable_names_split_hyphenated_names_into_parts_and_compound() -> None:
 
 
 def test_hyphenated_llm_name_is_masked_everywhere() -> None:
-    masked = mask_text("Ayşe-Nur geldi, Nur dedi, Ayşe gitti.", ["Ayşe-Nur"]).text
+    masked = mask_text("Ayşe-Nur geldi, Nur dedi, Ayşe gitti.", ["Ayşe-Nur"], pack=TURKISH).text
 
     assert "Ayşe" not in masked
     assert "Nur" not in masked
@@ -195,7 +202,7 @@ def test_llm_name_that_is_a_month_masks_the_person_not_the_date() -> None:
         "Kasım Bey tekrar aradı."
     )
 
-    assert mask_text(text, ["Kasım"]).text == (
+    assert mask_text(text, ["Kasım"], pack=TURKISH).text == (
         "[NAME] Bey aradı. Randevu 5 Kasım'da, beş Kasım günü, Kasım ayı uygun. "
         "[NAME] Bey tekrar aradı."
     )
@@ -204,7 +211,7 @@ def test_llm_name_that_is_a_month_masks_the_person_not_the_date() -> None:
 def test_llm_name_that_is_a_weekday_next_to_a_title_or_name_part() -> None:
     text = "Cuma Yılmaz aradı, Cuma günü gelin. Cuma Hanım yazdı."
 
-    masked = mask_text(text, ["Cuma", "Yılmaz"]).text
+    masked = mask_text(text, ["Cuma", "Yılmaz"], pack=TURKISH).text
 
     assert masked == "[NAME] [NAME] aradı, Cuma günü gelin. [NAME] Hanım yazdı."
 
@@ -217,7 +224,7 @@ def test_calendar_word_named_by_the_llm_survives_in_date_contexts(word: str, day
     tail = "ayı" if word in MONTHS else "günü"
     text = f"Randevu {day} {word}'da, {day} {word}, {word} {tail} uygun mu?"
 
-    assert mask_text(text, [word]).text == text
+    assert mask_text(text, [word], pack=TURKISH).text == text
 
 
 # ---------------------------------------------------------------------------------------------
@@ -234,14 +241,14 @@ def test_calendar_word_named_by_the_llm_survives_in_date_contexts(word: str, day
     ],
 )
 def test_upper_case_pattern_names_match(text: str, expected: str) -> None:
-    assert mask_text(text).text == expected
+    assert mask_text(text, pack=TURKISH).text == expected
 
 
 @given(diacritic_names)
 def test_llm_name_without_diacritics_matches_the_diacritic_spelling(name: str) -> None:
     text = f"{name} geldi, dosya {name}'e gitti."
 
-    masked = mask_text(text, [ascii_fold(name)])
+    masked = mask_text(text, [ascii_fold(name)], pack=TURKISH)
 
     assert _count(name, masked.text) == 0
     assert masked.text.count("[NAME]") == 2  # noqa: PLR2004
@@ -252,21 +259,21 @@ def test_llm_name_with_diacritics_matches_the_ascii_spelling(name: str) -> None:
     plain = ascii_fold(name)
     text = f"{plain} geldi, dosya {plain}'e gitti."
 
-    masked = mask_text(text, [name])
+    masked = mask_text(text, [name], pack=TURKISH)
 
     assert _count(plain, masked.text) == 0
     assert masked.text.count("[NAME]") == 2  # noqa: PLR2004
 
 
 def test_ascii_name_examples() -> None:
-    assert mask_text("Ayşe geldi", ["Ayse"]).text == "[NAME] geldi"
-    assert mask_text("Çağrı geldi", ["Cagri"]).text == "[NAME] geldi"
-    assert mask_text("Sener geldi", ["Şener"]).text == "[NAME] geldi"
+    assert mask_text("Ayşe geldi", ["Ayse"], pack=TURKISH).text == "[NAME] geldi"
+    assert mask_text("Çağrı geldi", ["Cagri"], pack=TURKISH).text == "[NAME] geldi"
+    assert mask_text("Sener geldi", ["Şener"], pack=TURKISH).text == "[NAME] geldi"
 
 
 def test_folded_matching_keeps_word_boundaries() -> None:
-    assert mask_text("Ayşegül geldi", ["Ayse"]).text == "Ayşegül geldi"
+    assert mask_text("Ayşegül geldi", ["Ayse"], pack=TURKISH).text == "Ayşegül geldi"
 
 
 def test_ben_followed_by_a_placeholder_is_not_a_name() -> None:
-    assert mask_text("Ben [NAME] dedi").text == "Ben [NAME] dedi"
+    assert mask_text("Ben [NAME] dedi", pack=TURKISH).text == "Ben [NAME] dedi"

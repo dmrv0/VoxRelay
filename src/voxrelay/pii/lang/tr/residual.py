@@ -18,17 +18,17 @@ them, so a masked address never fires. It stays narrow on purpose:
   time suffix and that stands outside every protected span (`0532 212 34 12'den`) is residue too
   (`has_number_residue`): a validated number must never reach the output because its last group
   looks like `12'den`;
-- a dotted token that stands in a protected booking span (`voxrelay.pii.temporal`) or whose second
-  part is capitalised (`ettim.Sonra`, a full stop without a space) is no address.
+- a dotted token that stands in a protected booking span (`voxrelay.pii.lang.tr.temporal`) or whose
+  second part is capitalised (`ettim.Sonra`, a full stop without a space) is no address.
 """
 
 import re
 from bisect import bisect_left, bisect_right
 from typing import Final
 
+from voxrelay.pii.lang.tr.numbers import normalize_numbers
+from voxrelay.pii.lang.tr.temporal import protected_in, protected_ranges
 from voxrelay.pii.model import overlaps
-from voxrelay.pii.numbers_tr import normalize_numbers
-from voxrelay.pii.temporal import protected_in, protected_ranges
 from voxrelay.pii.text import tr_casefold
 
 RESIDUE_TOKENS: Final = 8

@@ -18,8 +18,9 @@ from tests.mask_data import (
 )
 from tests.support import imported_roots
 from voxrelay.pii import masker
+from voxrelay.pii.lang.tr.context import CONTEXT_MIN_DIGITS
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import (
-    CONTEXT_MIN_DIGITS,
     MAX_CHUNK_CHARS,
     MaskIncomplete,
     apply_masks,
@@ -62,14 +63,14 @@ def test_fixture_is_consistent() -> None:
 
 
 def test_mask_text_full_fixture() -> None:
-    masked = mask_text(SYNTH, ["Zeynep Kaya"])
+    masked = mask_text(SYNTH, ["Zeynep Kaya"], pack=TURKISH)
 
     assert masked.text == SYNTH_MASKED
     assert [(e.type.value, e.detector.value) for e in masked.entities] == list(EXPECTED_ENTITIES)
 
 
 def test_entity_offsets_round_trip() -> None:
-    masked = mask_text(SYNTH, ["Zeynep Kaya"])
+    masked = mask_text(SYNTH, ["Zeynep Kaya"], pack=TURKISH)
 
     assert len(masked.entities) == len(PLANTED)
     for entity, (value, expected) in zip(masked.entities, PLANTED, strict=True):
@@ -79,14 +80,14 @@ def test_entity_offsets_round_trip() -> None:
 
 
 def test_llm_only_name_gets_llm_detector() -> None:
-    masked = mask_text("Dosyayı Lale'ye ilettim.", ["Lale"])
+    masked = mask_text("Dosyayı Lale'ye ilettim.", ["Lale"], pack=TURKISH)
 
     assert masked.text == "Dosyayı [NAME]'ye ilettim."
     assert [(e.type, e.detector) for e in masked.entities] == [(PiiType.NAME, Detector.LLM)]
 
 
 def test_mask_text_without_names_or_pii_is_unchanged() -> None:
-    masked = mask_text("Yarın görüşürüz.")
+    masked = mask_text("Yarın görüşürüz.", pack=TURKISH)
 
     assert masked.text == "Yarın görüşürüz."
     assert masked.entities == ()
@@ -104,7 +105,7 @@ def test_mask_text_without_names_or_pii_is_unchanged() -> None:
     ],
 )
 def test_context_rule_masks_failed_checksums_near_keywords(text: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text.endswith("[NUMBER]")
     assert not re.search(r"\d{4}", masked.text)
@@ -113,7 +114,7 @@ def test_context_rule_masks_failed_checksums_near_keywords(text: str) -> None:
 
 
 def test_context_rule_keyword_after_the_number() -> None:
-    masked = mask_text("10000000145 benim kimlik numaram")
+    masked = mask_text("10000000145 benim kimlik numaram", pack=TURKISH)
 
     assert masked.text == "[NUMBER] benim kimlik numaram"
 
@@ -130,7 +131,7 @@ FAR_FILLER = " ".join(["dolor"] * 40)  # Task 4.4 (M8): well beyond a token wind
     ],
 )
 def test_context_rule_near_misses(text: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text == text
     assert masked.entities == ()
@@ -142,14 +143,14 @@ def test_times_dates_amounts_left_intact() -> None:
         "saat üçte, on kişi"
     )
 
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text == text
     assert masked.entities == ()
 
 
 def test_premask_for_llm() -> None:
-    pre = premask_for_llm(SYNTH)
+    pre = premask_for_llm(SYNTH, pack=TURKISH)
 
     for token in ("[TCKN]", "[PHONE]", "[EMAIL]", "[IBAN]", "[CARD]"):
         assert token in pre
@@ -159,13 +160,13 @@ def test_premask_for_llm() -> None:
 
 
 def test_deterministic_spans_are_the_numbers_and_the_email() -> None:
-    spans = deterministic_spans(SYNTH)
+    spans = deterministic_spans(SYNTH, pack=TURKISH)
 
     assert [(s.type.value, s.detector.value) for s in spans] == list(EXPECTED_ENTITIES[2:])
 
 
 def test_mask_source_projects_segments() -> None:
-    masked = mask_source(_synth_source(), ["Zeynep Kaya"])
+    masked = mask_source(_synth_source(), ["Zeynep Kaya"], pack=TURKISH)
 
     assert masked.text == SYNTH_MASKED
     assert [segment.text for segment in masked.segments] == [MASKED_SEG1, MASKED_SEG2]
@@ -184,14 +185,14 @@ def test_mask_source_without_entities_keeps_segments() -> None:
         0,
     )
 
-    masked = mask_source(source, [])
+    masked = mask_source(source, [], pack=TURKISH)
 
     assert [segment.text for segment in masked.segments] == ["bir", "iki"]
     assert masked.entities == ()
 
 
 def test_mask_source_empty() -> None:
-    masked = mask_source(SourceText("", (), 0), [])
+    masked = mask_source(SourceText("", (), 0), [], pack=TURKISH)
 
     assert (masked.text, masked.segments, masked.entities) == ("", (), ())
     assert masked.segments_json() == []
@@ -222,9 +223,9 @@ def test_apply_masks_rejects_overlaps_and_overruns() -> None:
 
 
 def test_verify_masked() -> None:
-    verify_masked(SYNTH_MASKED)
+    verify_masked(SYNTH_MASKED, pack=TURKISH)
     with pytest.raises(MaskIncomplete) as excinfo:
-        verify_masked("tel 0532 123 45 67")
+        verify_masked("tel 0532 123 45 67", pack=TURKISH)
     assert str(excinfo.value) == "mask_incomplete"
 
 
@@ -248,10 +249,10 @@ SEPARATORS = [" ", ", ", ". ", " - "]
 def test_masking_is_stable(parts: list[tuple[str, str]]) -> None:
     text = "".join(fragment + separator for fragment, separator in parts)
 
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
-    assert deterministic_spans(masked) == ()
-    assert mask_text(masked).text == masked
+    assert deterministic_spans(masked, pack=TURKISH) == ()
+    assert mask_text(masked, pack=TURKISH).text == masked
 
 
 def test_chunk_text() -> None:
@@ -282,9 +283,11 @@ def test_chunk_pieces_fit(text: str, max_chars: int) -> None:
 
 
 def test_masked_reprs_hide_text() -> None:
-    masked = mask_text(f"Benim adım {MARKER}")
+    masked = mask_text(f"Benim adım {MARKER}", pack=TURKISH)
     transcript = mask_source(
-        SourceText(f"merhaba {MARKER}", (SourceSegment(0.0, 1.0, 0, 8 + len(MARKER)),), 0), []
+        SourceText(f"merhaba {MARKER}", (SourceSegment(0.0, 1.0, 0, 8 + len(MARKER)),), 0),
+        [],
+        pack=TURKISH,
     )
 
     assert "SENTETIK" not in repr(masked)

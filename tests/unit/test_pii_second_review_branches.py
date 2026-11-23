@@ -3,11 +3,13 @@
 import pytest
 
 import voxrelay.pii.masker as masker_module
-from voxrelay.pii.detect import DigitRun
+from voxrelay.pii.lang import LanguagePack
+from voxrelay.pii.lang.tr.detect import DigitRun
+from voxrelay.pii.lang.tr.pack import TURKISH
+from voxrelay.pii.lang.tr.pieces import Piece, pieces_of, short_gap, validated_paths
+from voxrelay.pii.lang.tr.residual import has_email_residue
 from voxrelay.pii.masker import MaskIncomplete, mask_text
 from voxrelay.pii.model import Detector, PiiType, Span, drop_covered
-from voxrelay.pii.pieces import Piece, pieces_of, short_gap, validated_paths
-from voxrelay.pii.residual import has_email_residue
 from voxrelay.pii.text import tr_casefold
 
 
@@ -137,19 +139,20 @@ def test_residue_needs_an_anchor_and_evidence_within_eight_tokens(text: str) -> 
 def test_four_changes_in_a_row_then_a_quiet_text_is_accepted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def next_x(text: str, _year: int | None = None) -> tuple[Span, ...]:
+    def next_x(text: str, _year: int | None = None, *, pack: LanguagePack) -> tuple[Span, ...]:
+        assert pack is TURKISH
         at = text.find("x")
         return () if at < 0 else (Span(at, at + 1, PiiType.NUMBER, Detector.CONTEXT),)
 
     monkeypatch.setattr(masker_module, "single_pass_spans", next_x)
 
-    assert mask_text("x x x x").text == "[NUMBER] [NUMBER] [NUMBER] [NUMBER]"
+    assert mask_text("x x x x", pack=TURKISH).text == "[NUMBER] [NUMBER] [NUMBER] [NUMBER]"
     with pytest.raises(MaskIncomplete):
-        mask_text("x x x x x")
+        mask_text("x x x x x", pack=TURKISH)
 
 
 def test_a_street_word_that_is_the_last_token_does_not_start_an_address() -> None:
-    assert mask_text("Sokak").text == "Sokak"
+    assert mask_text("Sokak", pack=TURKISH).text == "Sokak"
 
 
 def test_drop_covered_keeps_a_span_start_only_when_asked() -> None:

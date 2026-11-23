@@ -2,10 +2,16 @@
 
 import pytest
 
-from voxrelay.pii.context import MAX_IBAN_GROUPS, MAX_JOINED_GROUPS, context_spans
-from voxrelay.pii.detect import DigitRun, detect_all, detect_emails, scan_numbers
-from voxrelay.pii.emails import find_emails
-from voxrelay.pii.kinds import kind_spans
+from voxrelay.pii.lang.tr.context import MAX_IBAN_GROUPS, MAX_JOINED_GROUPS, context_spans
+from voxrelay.pii.lang.tr.detect import DigitRun, detect_all, detect_emails, scan_numbers
+from voxrelay.pii.lang.tr.emails import find_emails
+from voxrelay.pii.lang.tr.kinds import kind_spans
+from voxrelay.pii.lang.tr.names import find_patterns
+from voxrelay.pii.lang.tr.numbers import normalize_numbers
+from voxrelay.pii.lang.tr.pack import TURKISH
+from voxrelay.pii.lang.tr.pieces import Piece, pieces_of, validated_paths
+from voxrelay.pii.lang.tr.residual import has_email_residue
+from voxrelay.pii.lang.tr.temporal import protected_in, protected_ranges
 from voxrelay.pii.masker import mask_text, single_pass_spans, verify_masked
 from voxrelay.pii.model import (
     Detector,
@@ -17,22 +23,17 @@ from voxrelay.pii.model import (
     drop_covered,
     overlaps,
 )
-from voxrelay.pii.names import find_patterns
-from voxrelay.pii.numbers_tr import normalize_numbers
-from voxrelay.pii.pieces import Piece, pieces_of, validated_paths
-from voxrelay.pii.residual import has_email_residue
-from voxrelay.pii.temporal import protected_in, protected_ranges
 from voxrelay.pii.text import tr_casefold
 
 YEAR = 2027
 
 
 def _same(text: str) -> None:
-    assert mask_text(text, reference_year=YEAR).text == text
+    assert mask_text(text, reference_year=YEAR, pack=TURKISH).text == text
 
 
 def _types(text: str) -> set[PiiType]:
-    return {entity.type for entity in mask_text(text, reference_year=YEAR).entities}
+    return {entity.type for entity in mask_text(text, reference_year=YEAR, pack=TURKISH).entities}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -83,7 +84,7 @@ def test_a_luhn_valid_hour_list_is_not_a_card_but_a_card_next_to_it_still_is() -
     hours = "saat 12, 15, 17, 11, 10, 17, 14"
     text = f"kart {hours} ve 4111 1111 1111 1111"
 
-    masked = mask_text(text, reference_year=YEAR)
+    masked = mask_text(text, reference_year=YEAR, pack=TURKISH)
 
     assert hours in masked.text
     assert masked.text.endswith("[CARD]")
@@ -94,7 +95,7 @@ def test_a_validated_window_starts_after_a_protected_group() -> None:
     text = "saat 14, 05321234567 tamam"
 
     assert [text[span.start : span.end] for span in scan_numbers(text).validated] == ["05321234567"]
-    assert "saat 14" in mask_text(text, reference_year=YEAR).text
+    assert "saat 14" in mask_text(text, reference_year=YEAR, pack=TURKISH).text
 
 
 # ---------------------------------------------------------------------------------------------
@@ -201,7 +202,7 @@ def test_a_cluster_does_not_join_across_a_protected_span() -> None:
 def test_the_local_part_walk_stops_at_booking_words_and_protected_spans(
     text: str, expected: str
 ) -> None:
-    assert mask_text(text, reference_year=YEAR).text == expected
+    assert mask_text(text, reference_year=YEAR, pack=TURKISH).text == expected
 
 
 def test_find_emails_computes_the_protected_spans_unless_given() -> None:
@@ -232,7 +233,7 @@ def test_find_emails_computes_the_protected_spans_unless_given() -> None:
     ],
 )
 def test_after_a_dot_and_a_space_only_a_plain_short_word_is_a_tld(text: str, expected: str) -> None:
-    assert mask_text(text, reference_year=YEAR).text == expected
+    assert mask_text(text, reference_year=YEAR, pack=TURKISH).text == expected
 
 
 def test_a_sentence_word_or_a_function_word_after_a_dot_is_not_a_domain() -> None:
@@ -243,18 +244,19 @@ def test_a_sentence_word_or_a_function_word_after_a_dot_is_not_a_domain() -> Non
 
 def test_only_a_strong_marker_vouches_for_a_label_without_a_tld() -> None:
     assert (
-        mask_text("mail adresim ali at gmail", reference_year=YEAR).text == "mail adresim [EMAIL]"
+        mask_text("mail adresim ali at gmail", reference_year=YEAR, pack=TURKISH).text
+        == "mail adresim [EMAIL]"
     )
-    assert mask_text("mail adresim ali et işareti gmail", reference_year=YEAR).text == (
-        "mail adresim [EMAIL]"
-    )
-    assert mask_text("mail adresim ali kuyruklu a gmail", reference_year=YEAR).text == (
-        "mail adresim [EMAIL]"
-    )
-    assert mask_text("adresim ali et gmail nokta", reference_year=YEAR).text == (
+    assert mask_text(
+        "mail adresim ali et işareti gmail", reference_year=YEAR, pack=TURKISH
+    ).text == ("mail adresim [EMAIL]")
+    assert mask_text(
+        "mail adresim ali kuyruklu a gmail", reference_year=YEAR, pack=TURKISH
+    ).text == ("mail adresim [EMAIL]")
+    assert mask_text("adresim ali et gmail nokta", reference_year=YEAR, pack=TURKISH).text == (
         "adresim [EMAIL] nokta"
     )
-    assert mask_text("adresim ali et gmail. tamam", reference_year=YEAR).text == (
+    assert mask_text("adresim ali et gmail. tamam", reference_year=YEAR, pack=TURKISH).text == (
         "adresim [EMAIL]. tamam"
     )
     _same("mail adresim ali et gmail tamam")
@@ -263,29 +265,36 @@ def test_only_a_strong_marker_vouches_for_a_label_without_a_tld() -> None:
 def test_a_local_part_of_function_words_is_no_address() -> None:
     _same("mail adresim yok at gmail")
     _same("mail adresim lütfen tamam at gmail")
-    assert "[EMAIL]" in mask_text("mail adresim yok nokta ali at gmail", reference_year=YEAR).text
+    assert (
+        "[EMAIL]"
+        in mask_text("mail adresim yok nokta ali at gmail", reference_year=YEAR, pack=TURKISH).text
+    )
 
 
 def test_net_is_a_tld_like_any_other_when_the_first_label_is_a_name() -> None:
-    assert mask_text("mail adresim ali gmail nokta net", reference_year=YEAR).text == (
-        "mail adresim [EMAIL]"
+    assert mask_text(
+        "mail adresim ali gmail nokta net", reference_year=YEAR, pack=TURKISH
+    ).text == ("mail adresim [EMAIL]")
+    assert (
+        mask_text("ali at hotmail nokta net", reference_year=YEAR, pack=TURKISH).text == "[EMAIL]"
     )
-    assert mask_text("ali at hotmail nokta net", reference_year=YEAR).text == "[EMAIL]"
 
 
 def test_a_demonstrative_first_label_is_no_domain_but_a_dotted_one_may_be() -> None:
     _same("mail adresim bu nokta com")
-    assert "[EMAIL]" in mask_text("mail adresim ali at bu.com", reference_year=YEAR).text
+    assert (
+        "[EMAIL]" in mask_text("mail adresim ali at bu.com", reference_year=YEAR, pack=TURKISH).text
+    )
 
 
 def test_an_attached_dot_before_a_capital_is_a_break_unless_a_marker_precedes() -> None:
     _same("mail adresim yok.Tamam")
-    assert mask_text("mail adresim ali at gmail.Com tamam", reference_year=YEAR).text == (
-        "mail adresim [EMAIL] tamam"
-    )
-    assert mask_text("mail adresim ali@gmail.Com tamam", reference_year=YEAR).text == (
-        "mail adresim [EMAIL] tamam"
-    )
+    assert mask_text(
+        "mail adresim ali at gmail.Com tamam", reference_year=YEAR, pack=TURKISH
+    ).text == ("mail adresim [EMAIL] tamam")
+    assert mask_text(
+        "mail adresim ali@gmail.Com tamam", reference_year=YEAR, pack=TURKISH
+    ).text == ("mail adresim [EMAIL] tamam")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -330,7 +339,7 @@ def test_kind_spans_computes_the_protected_spans_unless_given() -> None:
     ],
 )
 def test_street_words_and_the_stop_rule(text: str, expected: str) -> None:
-    assert mask_text(text, reference_year=YEAR).text == expected
+    assert mask_text(text, reference_year=YEAR, pack=TURKISH).text == expected
 
 
 @pytest.mark.parametrize(
@@ -348,7 +357,7 @@ def test_street_words_and_the_stop_rule(text: str, expected: str) -> None:
     ],
 )
 def test_the_birthday_cue_needs_a_real_year(text: str, expected: str) -> None:
-    assert mask_text(text, reference_year=YEAR).text == expected
+    assert mask_text(text, reference_year=YEAR, pack=TURKISH).text == expected
 
 
 # ---------------------------------------------------------------------------------------------
@@ -364,9 +373,9 @@ def test_a_weak_name_that_is_a_booking_expression_is_not_masked(text: str) -> No
 
 
 def test_a_weak_name_elsewhere_is_still_masked() -> None:
-    assert mask_text("Ben Zeynep geldim, yarın saat 14", reference_year=YEAR).text == (
-        "Ben [NAME] geldim, yarın saat 14"
-    )
+    assert mask_text(
+        "Ben Zeynep geldim, yarın saat 14", reference_year=YEAR, pack=TURKISH
+    ).text == ("Ben [NAME] geldim, yarın saat 14")
 
 
 def test_weak_hits_are_offsets_of_the_text_with_its_zero_width_characters() -> None:
@@ -377,7 +386,7 @@ def test_weak_hits_are_offsets_of_the_text_with_its_zero_width_characters() -> N
     (hit,) = patterns.weak
     assert hit.name == "Ahmet"
     assert text[hit.start : hit.end] == "Ah\u200bmet"
-    assert mask_text(text).text == "Ben [NAME] geldim"
+    assert mask_text(text, pack=TURKISH).text == "Ben [NAME] geldim"
     assert find_patterns("Ah\u200bmet Bey geldi").strong == ("Ahmet",)
 
 
@@ -424,5 +433,5 @@ def test_the_residue_check_ignores_evidence_inside_a_protected_span() -> None:
 def test_verify_masked_and_single_pass_agree_on_a_booking_text() -> None:
     text = "mail adresim yok, randevu 5 Kasım saat 14 e olsun"
 
-    assert single_pass_spans(text, YEAR) == ()
-    verify_masked(text, YEAR)
+    assert single_pass_spans(text, YEAR, pack=TURKISH) == ()
+    verify_masked(text, YEAR, pack=TURKISH)

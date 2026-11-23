@@ -7,6 +7,7 @@ request's `repr` hides the text and validation errors hide their input.
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any, Final, Protocol
 from uuid import UUID
 
@@ -19,13 +20,29 @@ NAMES_JSON_SCHEMA: Final[Mapping[str, Any]] = {
     "required": ["names"],
     "additionalProperties": False,
 }
-NAMES_SYSTEM_PROMPT: Final = (
+_TURKISH_NAMES_PROMPT: Final = (
     "You find the names of people in a transcript of a Turkish customer-service phone call. "
     "Return every first name and surname of a person exactly as written in the text, without "
     'suffixes (for "Ahmet\'in" return "Ahmet"). Do not return company or brand names, places, '
     "days, months, titles such as Bey or Hanım, or the placeholders in square brackets. "
     "Return an empty list if there are none."
 )
+_ENGLISH_NAMES_PROMPT: Final = (
+    "You find the names of people in a transcript of an English customer-service phone call. "
+    "Return every first name and surname of a person exactly as written in the text, without "
+    'the possessive \'s (for "Oliver\'s" return "Oliver"). Do not return company or brand names, '
+    "places, days, months, titles such as Mr, Mrs, Ms or Dr, or the placeholders in square "
+    "brackets. Return an empty list if there are none."
+)
+# The system prompt by language pack code (`voxrelay.pii.lang`); every supported pack has one.
+NAMES_SYSTEM_PROMPTS: Final[Mapping[str, str]] = MappingProxyType(
+    {"tr": _TURKISH_NAMES_PROMPT, "en": _ENGLISH_NAMES_PROMPT}
+)
+
+
+def names_prompt(code: str) -> str:
+    """The name-detection system prompt for a pack code (`tr`, `en`); `KeyError` for any other."""
+    return NAMES_SYSTEM_PROMPTS[code]
 
 
 @dataclass(frozen=True)

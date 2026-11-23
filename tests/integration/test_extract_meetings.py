@@ -22,6 +22,7 @@ from tests.integration.queue_fixtures import job_row
 from tests.integration.sqlutil import Conn, scalar
 from voxrelay.llm.extract_model import DayType
 from voxrelay.llm.fake_extract import FakeIntentExtractor
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import mask_text
 from voxrelay.queue.model import Outcome
 
@@ -42,7 +43,7 @@ def test_meeting_row_from_intent(
     assert row["requested_kind"] == "exact"
     assert row["requested_start"].isoformat() == "2027-03-09T13:00:00+00:00"
     assert row["requested_end"] is None
-    assert row["requested_phrase"] == mask_text(PHRASE, (), reference_year=2027).text
+    assert row["requested_phrase"] == mask_text(PHRASE, (), reference_year=2027, pack=TURKISH).text
     assert row["note"] == NOTE
     assert row["status"] == "pending"
     assert row["tried_slots"] == []

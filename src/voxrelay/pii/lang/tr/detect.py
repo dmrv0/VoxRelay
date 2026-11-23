@@ -5,7 +5,7 @@ zero-width characters dropped); every span is mapped back to the original text. 
 placed in a repr or an exception message.
 
 A validated number must stand in its own digit run: a window never takes in a digit group that lies
-inside a protected booking span (`voxrelay.pii.temporal`), so a list of hours
+inside a protected booking span (`voxrelay.pii.lang.tr.temporal`), so a list of hours
 (`saat 12, 15, 17, ...`) is never a card whatever its Luhn sum is.
 
 Nothing here is cached: a digit string or a text outlives its call nowhere in memory.
@@ -16,17 +16,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
-from voxrelay.pii.emails import find_emails
+from voxrelay.pii.lang.tr.emails import find_emails
+from voxrelay.pii.lang.tr.numbers import normalize_numbers
+from voxrelay.pii.lang.tr.temporal import protected_ranges, raw_spans
+from voxrelay.pii.lang.tr.validators import phone_kind, tckn_valid, tr_iban_valid
 from voxrelay.pii.model import Detector, PiiType, Ranged, Region, Span, overlaps
-from voxrelay.pii.numbers_tr import Normalized, normalize_numbers
-from voxrelay.pii.temporal import protected_ranges, raw_spans
+from voxrelay.pii.normalize import Normalized
 from voxrelay.pii.text import tr_casefold
-from voxrelay.pii.validators import (
-    card_valid,
-    phone_kind,
-    tckn_valid,
-    tr_iban_valid,
-)
+from voxrelay.pii.validators import card_valid
 
 _GROUP_RE: Final = re.compile(r"[0-9]+")
 _SEP_RE: Final = re.compile(r"[\s\-./()]{1,2}|,\s?")

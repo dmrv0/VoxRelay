@@ -3,8 +3,8 @@
 import pytest
 
 from tests.support import imported_roots
-from voxrelay.pii import detect
-from voxrelay.pii.detect import DigitRun, detect_emails, detect_validated, scan_numbers
+from voxrelay.pii.lang.tr import detect
+from voxrelay.pii.lang.tr.detect import DigitRun, detect_emails, detect_validated, scan_numbers
 from voxrelay.pii.model import Detector, PiiType, Span
 
 SPOKEN_IBAN = (
@@ -42,6 +42,9 @@ def test_enum_values_are_the_stored_ones() -> None:
         "PLATE",
         "DOB",
         "ADDRESS",
+        "SSN",
+        "NINO",
+        "POSTCODE",
     }
     assert {member.value for member in Detector} == {
         "tckn_checksum",

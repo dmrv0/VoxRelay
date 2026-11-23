@@ -32,7 +32,14 @@ from voxrelay.ingest import (
     upsert_recording,
 )
 from voxrelay.logging import get_logger
-from voxrelay.pii.masker import MASKER_VERSION, mask_source, reference_year, verify_masked
+from voxrelay.pii.lang import pack_for
+from voxrelay.pii.masker import (
+    MASKER_VERSION,
+    MaskedTranscript,
+    mask_source,
+    reference_year,
+    verify_masked,
+)
 from voxrelay.queue.model import Step
 from voxrelay.steps.mask import insert_entities
 from voxrelay.stt.clean import source_text
@@ -96,11 +103,21 @@ _INSERT_TRANSCRIPT: Final = """
 INSERT INTO transcripts (tenant_id, recording_id, provider, model, language, duration_s,
                          raw_ciphertext, raw_nonce, key_id,
                          masked_text, segments_masked, masked_at, masker_version)
-VALUES (%s, %s, %s, %s, 'tr', %s, %s, %s, %s, %s, %s, now(), %s)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), %s)
 ON CONFLICT (tenant_id, recording_id) DO NOTHING
 """
 
 log = get_logger(__name__)
+
+
+def _masked_seed(transcript: Transcript, names: tuple[str, ...], year: int) -> MaskedTranscript:
+    """`transcript` cleaned, masked and verified with the one pack of its language."""
+    pack = pack_for(transcript.language)
+    source = source_text(transcript, language=transcript.language)
+    masked = mask_source(source, names, reference_year=year, pack=pack)
+    # a seed that leaks is a bug: fail before anything is stored
+    verify_masked(masked.text, year, pack=pack)
+    return masked
 
 
 def _seed_transcript(
@@ -120,8 +137,7 @@ def _seed_transcript(
     sealed = cipher.seal(
         transcript_to_bytes(transcript), transcript_aad(ACME_TENANT_ID, recording_id)
     )
-    masked = mask_source(source_text(transcript), item.names, reference_year=year)
-    verify_masked(masked.text, year)  # a seed that leaks is a bug: fail before anything is stored
+    masked = _masked_seed(transcript, item.names, year)
     with tenant_tx(conn, ACME_TENANT_ID) as tx:
         inserted = tx.execute(
             _INSERT_TRANSCRIPT,
@@ -130,6 +146,7 @@ def _seed_transcript(
                 recording_id,
                 SEED_PROVIDER,
                 SEED_MODEL,
+                transcript.language,
                 SEED_DURATION_S,
                 sealed.ciphertext,
                 sealed.nonce,

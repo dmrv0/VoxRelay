@@ -14,18 +14,19 @@ from tests.pii_gen import (
     spoken_email_case,
     written_email_case,
 )
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import MaskIncomplete, deterministic_spans, mask_text, verify_masked
 from voxrelay.pii.model import PiiType
 from voxrelay.pii.validators import EMAIL_RE
 
 
 def _assert_masked(case: EmailCase) -> None:
-    masked = mask_text(case.text)
+    masked = mask_text(case.text, pack=TURKISH)
 
     assert case.leaked(masked.text) == []
     assert PiiType.EMAIL in {entity.type for entity in masked.entities}
-    assert mask_text(masked.text).text == masked.text
-    verify_masked(masked.text)
+    assert mask_text(masked.text, pack=TURKISH).text == masked.text
+    verify_masked(masked.text, pack=TURKISH)
 
 
 @given(spoken_email_case())
@@ -54,7 +55,7 @@ def test_written_unicode_emails_are_masked(case: EmailCase) -> None:
     ],
 )
 def test_brief_leak_forms_become_one_email(text: str) -> None:
-    assert mask_text(text).text == "[EMAIL]"
+    assert mask_text(text, pack=TURKISH).text == "[EMAIL]"
 
 
 @pytest.mark.parametrize(
@@ -66,7 +67,7 @@ def test_brief_leak_forms_become_one_email(text: str) -> None:
     ],
 )
 def test_real_forms_without_full_markers(text: str, kept: str) -> None:
-    masked = mask_text(text).text
+    masked = mask_text(text, pack=TURKISH).text
 
     assert masked.startswith(kept)
     assert "[EMAIL]" in masked
@@ -75,13 +76,13 @@ def test_real_forms_without_full_markers(text: str, kept: str) -> None:
 
 
 def test_glued_local_part_and_domain_without_marker_or_keyword() -> None:
-    masked = mask_text("ayşe yılmaz 85.gmail.com").text
+    masked = mask_text("ayşe yılmaz 85.gmail.com", pack=TURKISH).text
 
     assert masked == "[EMAIL]"
 
 
 def test_no_tld_remainder_after_the_placeholder() -> None:
-    masked = mask_text("ahmet et şirket nokta com.tr gönderin").text
+    masked = mask_text("ahmet et şirket nokta com.tr gönderin", pack=TURKISH).text
 
     assert masked == "[EMAIL] gönderin"
 
@@ -89,7 +90,7 @@ def test_no_tld_remainder_after_the_placeholder() -> None:
 def test_marker_with_a_space_only_domain() -> None:
     # Task 4.4 (main-session ruling 4): the xfail is a real test; the fallback needs an explicit
     # marker and a common final TLD word.
-    assert mask_text("ahmet et gmail com").text == "[EMAIL]"
+    assert mask_text("ahmet et gmail com", pack=TURKISH).text == "[EMAIL]"
 
 
 @pytest.mark.parametrize(
@@ -108,11 +109,11 @@ def test_marker_with_a_space_only_domain() -> None:
     ],
 )
 def test_email_look_alikes_stay_byte_identical(text: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text == text
     assert masked.entities == ()
-    assert deterministic_spans(text) == ()
+    assert deterministic_spans(text, pack=TURKISH) == ()
 
 
 _SAFE = ("merhaba", "tamam", "sonra", "şimdi", "gelirim", "dosya", "ürün", "fatura", "peki")
@@ -131,7 +132,7 @@ def test_domain_shaped_noise_without_marker_or_keyword_is_untouched(
     words = [*parts, *((word, ". ") for word in extra)]
     text = "".join(word + sep for word, sep in words).strip()
 
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 def test_email_regex_is_unicode_aware_and_tolerates_spaced_dots() -> None:
@@ -143,9 +144,9 @@ def test_email_regex_is_unicode_aware_and_tolerates_spaced_dots() -> None:
 
 def test_verify_masked_fails_closed_on_a_domain_near_a_mail_keyword() -> None:
     with pytest.raises(MaskIncomplete) as excinfo:
-        verify_masked("mail adresim gmail nokta com")
+        verify_masked("mail adresim gmail nokta com", pack=TURKISH)
     assert str(excinfo.value) == "mask_incomplete"
 
 
 def test_verify_masked_accepts_placeholders_and_plain_text() -> None:
-    verify_masked("mail adresim [EMAIL] tamam, saat 10.30 uygun, 1.500 lira.")
+    verify_masked("mail adresim [EMAIL] tamam, saat 10.30 uygun, 1.500 lira.", pack=TURKISH)

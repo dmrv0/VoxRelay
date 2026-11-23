@@ -24,10 +24,10 @@ never part of any of them: swallowing one is a defect, not "failing safe".
   `sok.` `cad.` `apt.` between capitalised neighbours. It runs to the sentence end or twelve
   tokens, plus up to two capitalised tokens (or one of any case) right before the street word, and
   stops before any date, time, weekday, month, `yarın`, `bugün`, `saat`, `randevu...`,
-  `rezervasyon...`, day number (`5 Kasım`) or protected booking span (`voxrelay.pii.temporal`),
-  unless a street word follows within two tokens (`19 Mayıs Caddesi`, `Saat Kulesi yanı`). `no`,
-  `kat` and `daire` only extend a phrase that is already started (after the twelve-token cap);
-  they never start one.
+  `rezervasyon...`, day number (`5 Kasım`) or protected booking span
+  (`voxrelay.pii.lang.tr.temporal`), unless a street word follows within two tokens (`19 Mayıs
+  Caddesi`, `Saat Kulesi yanı`). `no`, `kat` and `daire` only extend a phrase that is already
+  started (after the twelve-token cap); they never start one.
 
 Spans never overlap `taken` (what the number and e-mail detectors own); an address is cut around
 such spans and each part is masked. A plate that touches a protected booking span is dropped,
@@ -40,9 +40,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from voxrelay.pii.lang.tr.numbers import is_number_word, normalize_numbers
+from voxrelay.pii.lang.tr.temporal import BOOKING_PREFIXES, BOOKING_WORDS, protected_in
 from voxrelay.pii.model import Detector, PiiType, Ranged, Span, cut_around, overlaps
-from voxrelay.pii.numbers_tr import is_number_word, normalize_numbers
-from voxrelay.pii.temporal import BOOKING_PREFIXES, BOOKING_WORDS, protected_in
 from voxrelay.pii.text import ascii_fold, tr_casefold
 
 _PLATE_RE: Final = re.compile(r"(?<!\w)\d{2}\s?([^\W\d_]{1,3})\s?\d{2,4}(?!\w)")
@@ -403,7 +403,7 @@ def kind_spans(
 ) -> tuple[Span, ...]:
     """Plate, birth date and address spans that do not overlap `taken`, sorted.
 
-    `protected` are the booking spans of `voxrelay.pii.temporal` (computed here if None).
+    `protected` are the booking spans of `voxrelay.pii.lang.tr.temporal` (computed here if None).
     """
     folded = tr_casefold(text)
     guard = protected_in(text) if protected is None else protected

@@ -13,6 +13,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tests.pii_gen import BOOKING_PHRASES, KEYWORD_SENTENCES
+from voxrelay.pii.lang.tr.pack import TURKISH
 from voxrelay.pii.masker import (
     deterministic_spans,
     mask_text,
@@ -38,7 +39,7 @@ NEW_YEAR = 2028
     ],
 )
 def test_a_year_before_the_call_makes_the_date_a_birth_date(text: str, expected: str) -> None:
-    masked = mask_text(text, reference_year=YEAR)
+    masked = mask_text(text, reference_year=YEAR, pack=TURKISH)
 
     assert masked.text == expected
     assert [e.type for e in masked.entities] == [PiiType.DOB]
@@ -59,7 +60,7 @@ def test_a_year_before_the_call_makes_the_date_a_birth_date(text: str, expected:
     ],
 )
 def test_no_year_the_call_year_or_a_later_year_is_a_booking(text: str) -> None:
-    masked = mask_text(text, reference_year=YEAR)
+    masked = mask_text(text, reference_year=YEAR, pack=TURKISH)
 
     assert masked.text == text
     assert masked.entities == ()
@@ -68,9 +69,9 @@ def test_no_year_the_call_year_or_a_later_year_is_a_booking(text: str) -> None:
 def test_the_reference_year_decides() -> None:
     text = "doğum günü 18.03.2027 olsun"
 
-    assert mask_text(text, reference_year=2027).text == text
-    assert mask_text(text, reference_year=2028).text == "doğum günü [DOB] olsun"
-    assert mask_text(text, reference_year=2025).text == text
+    assert mask_text(text, reference_year=2027, pack=TURKISH).text == text
+    assert mask_text(text, reference_year=2028, pack=TURKISH).text == "doğum günü [DOB] olsun"
+    assert mask_text(text, reference_year=2025, pack=TURKISH).text == text
 
 
 @pytest.mark.parametrize(
@@ -85,22 +86,25 @@ def test_the_reference_year_decides() -> None:
 def test_without_a_reference_year_any_explicit_year_is_a_birth_date(
     text: str, expected: str
 ) -> None:
-    assert mask_text(text).text == expected
+    assert mask_text(text, pack=TURKISH).text == expected
 
 
 @pytest.mark.parametrize("year", [None, YEAR])
 def test_birth_tarih_and_dogdum_cues_do_not_depend_on_the_year(year: int | None) -> None:
-    assert mask_text("doğum tarihim 5 Kasım", reference_year=year).text == "doğum tarihim [DOB]"
-    assert mask_text("Doğdum 05.03.2027", reference_year=year).text == "Doğdum [DOB]"
+    assert (
+        mask_text("doğum tarihim 5 Kasım", reference_year=year, pack=TURKISH).text
+        == "doğum tarihim [DOB]"
+    )
+    assert mask_text("Doğdum 05.03.2027", reference_year=year, pack=TURKISH).text == "Doğdum [DOB]"
 
 
 def test_deterministic_spans_and_verify_use_the_same_year() -> None:
     text = "doğum günü 18.03.2027 olsun"
 
-    assert deterministic_spans(text, YEAR) == ()
-    assert len(deterministic_spans(text, 2028)) == 1
-    verify_masked(text, YEAR)
-    verify_masked(mask_text(text, reference_year=2028).text, 2028)
+    assert deterministic_spans(text, YEAR, pack=TURKISH) == ()
+    assert len(deterministic_spans(text, 2028, pack=TURKISH)) == 1
+    verify_masked(text, YEAR, pack=TURKISH)
+    verify_masked(mask_text(text, reference_year=2028, pack=TURKISH).text, 2028, pack=TURKISH)
 
 
 def test_reference_year_is_the_istanbul_year_of_the_recording() -> None:
@@ -142,11 +146,11 @@ def test_a_dated_phrase_after_a_birthday_cue_follows_the_year_rule(
     date, year = dated
     text = f"{cue} {date} olsun"
 
-    masked = mask_text(text, reference_year=YEAR).text
+    masked = mask_text(text, reference_year=YEAR, pack=TURKISH).text
 
     assert masked == (f"{cue} [DOB] olsun" if year < YEAR else text)
-    assert mask_text(masked, reference_year=YEAR).text == masked
-    verify_masked(masked, YEAR)
+    assert mask_text(masked, reference_year=YEAR, pack=TURKISH).text == masked
+    verify_masked(masked, YEAR, pack=TURKISH)
 
 
 @given(
@@ -161,7 +165,7 @@ def test_a_booking_date_with_the_call_year_or_later_stays_next_to_any_keyword(
     booking = f"Randevu {dated} saat 14:00 olsun, {phrase}"
     text = f"{booking} {sentence}" if dated_first else f"{sentence} {booking}"
 
-    masked = mask_text(text, reference_year=YEAR).text
+    masked = mask_text(text, reference_year=YEAR, pack=TURKISH).text
 
     assert booking in masked
-    verify_masked(masked, YEAR)
+    verify_masked(masked, YEAR, pack=TURKISH)

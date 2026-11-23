@@ -18,9 +18,11 @@ from tests.pii_gen import (
     tckn_digits,
     tr_iban_digits,
 )
-from voxrelay.pii.masker import CONTEXT_MIN_DIGITS, deterministic_spans, mask_text, verify_masked
+from voxrelay.pii.lang.tr.context import CONTEXT_MIN_DIGITS
+from voxrelay.pii.lang.tr.pack import TURKISH
+from voxrelay.pii.lang.tr.validators import phone_kind, tckn_valid, tr_iban_valid
+from voxrelay.pii.masker import deterministic_spans, mask_text, verify_masked
 from voxrelay.pii.model import PiiType
-from voxrelay.pii.validators import phone_kind, tckn_valid, tr_iban_valid
 
 FILLER_GAPS = (
     " ",
@@ -86,14 +88,14 @@ def dictated(draw: st.DrawFn) -> Dictated:
 
 @given(dictated())
 def test_number_dictated_in_pieces_never_survives(case: Dictated) -> None:
-    masked = mask_text(case.text)
+    masked = mask_text(case.text, pack=TURKISH)
 
     for piece in case.pieces:
         # Builder fix: whole tokens only; the number word `on` is a substring of `telefonum`.
         assert re.search(rf"(?<!\w){re.escape(piece)}(?!\w)", masked.text) is None
     assert {entity.type for entity in masked.entities} & NUMBER_TYPES
-    assert mask_text(masked.text).text == masked.text
-    verify_masked(masked.text)
+    assert mask_text(masked.text, pack=TURKISH).text == masked.text
+    verify_masked(masked.text, pack=TURKISH)
 
 
 def test_generated_numbers_are_valid() -> None:
@@ -109,7 +111,7 @@ def test_generated_numbers_are_valid() -> None:
 def test_brief_example_dictated_in_pieces_with_fillers_and_a_sentence_break() -> None:
     text = "telefonum beş yüz otuz iki yüz on iki. Evet. Otuz dört elli altı"
 
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text.startswith("telefonum [")
     assert masked.text.count("[") == 1
@@ -118,7 +120,7 @@ def test_brief_example_dictated_in_pieces_with_fillers_and_a_sentence_break() ->
 
 
 def test_digits_split_by_fillers() -> None:
-    masked = mask_text("telefonum 0532 ııı 123 eee 45 67 tamam")
+    masked = mask_text("telefonum 0532 ııı 123 eee 45 67 tamam", pack=TURKISH)
 
     assert masked.text.startswith("telefonum [")
     assert masked.text.endswith("] tamam")
@@ -126,7 +128,7 @@ def test_digits_split_by_fillers() -> None:
 
 
 def test_tckn_in_pieces_after_keyword() -> None:
-    masked = mask_text("TC kimlik numaram 100 yani 000 evet 00146 tamam")
+    masked = mask_text("TC kimlik numaram 100 yani 000 evet 00146 tamam", pack=TURKISH)
 
     assert not any(char.isdigit() for char in masked.text)
     assert masked.text.endswith("tamam")
@@ -135,7 +137,7 @@ def test_tckn_in_pieces_after_keyword() -> None:
 def test_small_numbers_far_from_a_keyword_or_below_the_threshold_are_untouched() -> None:
     text = "telefon ettim saat 14:30 civarı 2 kez, yarın Salı akşamı uygun mu diye sordum"
 
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 # ---------------------------------------------------------------------------------------------
@@ -162,7 +164,7 @@ def test_threshold_constant() -> None:
     ],
 )
 def test_seven_or_more_digits_after_a_keyword_are_masked(text: str) -> None:
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text.endswith("[NUMBER]")
     assert not any(char.isdigit() for char in masked.text)
@@ -175,7 +177,7 @@ def test_seven_or_more_digits_after_a_keyword_are_masked(text: str) -> None:
     ["numara 123456", "kart 123456 gibi", "tc 12345", "sipariş numarası 48213", "telefon 5321"],
 )
 def test_fewer_than_seven_digits_stay(text: str) -> None:
-    assert mask_text(text).text == text
+    assert mask_text(text, pack=TURKISH).text == text
 
 
 FILLER_TOKENS = "kesinlikle"
@@ -187,7 +189,7 @@ def test_keyword_then_a_long_filler_then_the_number_is_masked(tokens: int) -> No
     assert len(filler) >= 100  # noqa: PLR2004
     text = f"telefon numaram {filler} 532123456"
 
-    masked = mask_text(text)
+    masked = mask_text(text, pack=TURKISH)
 
     assert masked.text.endswith("[NUMBER]")
     assert "532123456" not in masked.text
@@ -195,7 +197,7 @@ def test_keyword_then_a_long_filler_then_the_number_is_masked(tokens: int) -> No
 
 def test_number_then_keyword_after_a_long_filler_is_masked() -> None:
     filler = " ".join([FILLER_TOKENS] * 4)
-    masked = mask_text(f"123456789 {filler} kimlik numaram")
+    masked = mask_text(f"123456789 {filler} kimlik numaram", pack=TURKISH)
 
     assert masked.text.startswith("[NUMBER] ")
 
@@ -204,5 +206,5 @@ def test_a_number_far_beyond_the_token_window_is_left_alone() -> None:
     filler = " ".join(["dolor"] * 40)
     text = f"numara {filler} 10000000145"
 
-    assert mask_text(text).text == text
-    assert deterministic_spans(text) == ()
+    assert mask_text(text, pack=TURKISH).text == text
+    assert deterministic_spans(text, pack=TURKISH) == ()
