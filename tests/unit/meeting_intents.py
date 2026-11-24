@@ -9,13 +9,14 @@ Part = Literal["morning", "noon", "afternoon", "evening"]
 Qualifier = Literal["at", "after", "before"]
 
 
-def day_spec(
+def day_spec(  # noqa: PLR0913 - one keyword per DaySpec field
     kind: str = "none",
     *,
     weekday: str | None = None,
     offset: int | None = None,
     day: int | None = None,
     month: int | None = None,
+    weeks_after: int | None = None,
 ) -> DaySpec:
     """`DaySpec` with every field explicit (`kind` is a `DayType` value)."""
     return DaySpec(
@@ -24,6 +25,7 @@ def day_spec(
         week_offset=offset,
         day=day,
         month=month,
+        weeks_after=weeks_after,
     )
 
 

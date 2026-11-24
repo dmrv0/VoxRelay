@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from tests.unit.meeting_intents import day_spec, make_intent
-from tests.unit.test_resolve_request import C1, CM, at, exact, window
+from tests.unit.test_resolve_request import C1, CM, CW, at, exact, window
 from voxrelay.llm.extract_model import MeetingIntent
 from voxrelay.scheduling.model import RequestedWindow
 from voxrelay.scheduling.resolve import resolve_request
@@ -25,8 +25,8 @@ class Case:
     expected: RequestedWindow
 
 
-def _weekday(name: str, offset: int | None = None) -> Any:
-    return day_spec("weekday", weekday=name, offset=offset)
+def _weekday(name: str, offset: int | None = None, *, weeks_after: int | None = None) -> Any:
+    return day_spec("weekday", weekday=name, offset=offset, weeks_after=weeks_after)
 
 
 CASES: dict[str, Case] = {
@@ -43,6 +43,29 @@ CASES: dict[str, Case] = {
     ),
     "tuesday_next_week_on_monday": Case(
         CM, make_intent(day=_weekday("tuesday", 1), time="16:00"), exact(at(3, 16, 16))
+    ),
+    # "a week on Tuesday" / "Tuesday week": weeks_after 1, a week after the coming Tuesday,
+    # whatever the day of the call (week_offset cannot say this from Wednesday on).
+    "a_week_on_tuesday_on_friday": Case(
+        C1, make_intent(day=_weekday("tuesday", weeks_after=1), time="16:00"), exact(at(3, 16, 16))
+    ),
+    "a_week_on_tuesday_on_monday": Case(
+        CM, make_intent(day=_weekday("tuesday", weeks_after=1), time="16:00"), exact(at(3, 16, 16))
+    ),
+    "a_week_on_tuesday_on_wednesday": Case(
+        CW, make_intent(day=_weekday("tuesday", weeks_after=1), time="16:00"), exact(at(3, 23, 16))
+    ),
+    "a_week_on_friday_on_wednesday": Case(
+        CW, make_intent(day=_weekday("friday", weeks_after=1), time="16:00"), exact(at(3, 19, 16))
+    ),
+    # "a fortnight on Tuesday": weeks_after 2.
+    "a_fortnight_on_tuesday_on_friday": Case(
+        C1, make_intent(day=_weekday("tuesday", weeks_after=2), time="16:00"), exact(at(3, 23, 16))
+    ),
+    "a_week_on_tuesday_morning": Case(
+        C1,
+        make_intent("window", _weekday("tuesday", weeks_after=1), part="morning"),
+        window(at(3, 16, 10), at(3, 16, 12)),
     ),
     # "7 am" is 07:00 with part_of_day morning: the morning keeps it at 07:00 ...
     "tomorrow_7am_morning": Case(

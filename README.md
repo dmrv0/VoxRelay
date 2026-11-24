@@ -168,8 +168,8 @@ with `STT_PROVIDER=fake`), `LLM_MODEL` (default `openai/gpt-oss-120b`), `LOG_LEV
 
 - Turkish and English only. English was built and tested on synthetic calls (and fictional
   calls from `scripts/make_tts_calls.py`, macOS `say`), not on real recordings yet.
-- English: "next Tuesday" is the coming Tuesday; "a week on Tuesday" is not mapped. A name said
-  in passing is caught by rule after a relation word ("my wife Jenny"); others are left to the
+- English: "next Tuesday" is the coming Tuesday and "a week on Tuesday" the one a week after
+  it. A name said in passing is caught by rule after a relation word ("my wife Jenny"); others are left to the
   name model. Times are in Europe/Istanbul.
 - The Groq free tier is rate-limited: 429s are waited out without using up a retry, but a large
   batch takes time.

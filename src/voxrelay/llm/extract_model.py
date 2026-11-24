@@ -17,7 +17,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-EXTRACTOR_VERSION: Final = 3
+EXTRACTOR_VERSION: Final = 4  # 4: `weeks_after`
 EXTRACTION_SCHEMA_NAME: Final = "call_extraction"
 _TIME_RE: Final = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _PHRASE_MAX: Final = 200
@@ -61,6 +61,9 @@ class DaySpec(BaseModel):
     week_offset: int | None = Field(ge=0, le=8)
     day: int | None = Field(ge=1, le=31)
     month: int | None = Field(ge=1, le=12)
+    # Weeks after the bare weekday (`a week on Tuesday` is 1); a default, so answers stored
+    # before `EXTRACTOR_VERSION` 4 still parse.
+    weeks_after: int | None = Field(default=None, ge=1, le=8)
 
     @model_validator(mode="after")
     def _cross_field(self) -> Self:
@@ -70,6 +73,8 @@ class DaySpec(BaseModel):
             raise ValueError("weekday is for weekday days only")
         if self.week_offset is not None and not is_weekday:
             raise ValueError("week_offset is for weekday days only")
+        if self.weeks_after is not None and (not is_weekday or self.week_offset is not None):
+            raise ValueError("weeks_after is for bare weekdays only")
         if (self.day is not None) != is_date:
             raise ValueError("day is for date days only")
         if self.month is not None and not is_date:
@@ -133,6 +138,7 @@ class CallExtraction(BaseModel):
                         "week_offset": None,
                         "day": None,
                         "month": None,
+                        "weeks_after": None,
                     },
                     "time": None,
                     "part_of_day": None,
@@ -178,6 +184,7 @@ _DAY_SCHEMA: Final = _strict_object(
         "week_offset": _int(),
         "day": _int(),
         "month": _int(),
+        "weeks_after": _int(),
     }
 )
 _MEETING_SCHEMA: Final = _strict_object(
@@ -226,9 +233,11 @@ _ENGLISH_EXTRACTION_PROMPT: Final = (
     "a date, next week) and never invent a date. Day fields: next Tuesday, this Tuesday or "
     "Tuesday alone is a bare weekday: `week_offset` null (the next such day after today); "
     "`week_offset` is 1 for Tuesday next week or next week Tuesday (any "
-    "weekday likewise); `next_week` is next week without a weekday; `day_after` is the day "
-    "after tomorrow; `this_week` is this week; for a date give its `day` and `month` as numbers "
-    "(month null if not said). Give `time` as HH:MM on a 24-hour clock: 4 pm is 16:00; "
+    "weekday likewise); `weeks_after` is 1 for a week on Tuesday, Tuesday week or a week from "
+    "Tuesday (a bare weekday, `week_offset` null) and 2 for a fortnight on Tuesday, "
+    "`weeks_after` null otherwise; `next_week` is next week without a weekday; `day_after` is "
+    "the day after tomorrow; `this_week` is this week; for a date give its `day` and `month` as "
+    "numbers (month null if not said). Give `time` as HH:MM on a 24-hour clock: 4 pm is 16:00; "
     "7 am is 07:00 with `part_of_day` morning (give morning with every am time); four with no "
     "am or pm is 04:00 (exactly as said; do not guess am/pm); half past two is 02:30, quarter "
     "to five is 04:45 and noon is 12:00. Use `part_of_day` for morning, noon, afternoon or "

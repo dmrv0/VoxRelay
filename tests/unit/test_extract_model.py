@@ -84,6 +84,8 @@ VALID_VARIANTS = [
         _doc(meeting_dict(kind="asap", day=day_dict(type=DayType.TODAY.value))),
         id="asap-today",
     ),
+    pytest.param(_doc(_exact(day={**WEEKDAY, "weeks_after": 1})), id="weeks-after-1"),
+    pytest.param(_doc(_exact(day={**WEEKDAY, "weeks_after": 8})), id="weeks-after-8"),
 ]
 
 INVALID = [
@@ -103,6 +105,17 @@ INVALID = [
     pytest.param(_doc(_exact(time="10:60")), id="time-10-60"),
     pytest.param(_doc(_exact(day={**WEEKDAY, "week_offset": 9})), id="week-offset-9"),
     pytest.param(_doc(_exact(day={**WEEKDAY, "week_offset": -1})), id="week-offset-negative"),
+    pytest.param(_doc(_exact(day={**WEEKDAY, "weeks_after": 0})), id="weeks-after-0"),
+    pytest.param(_doc(_exact(day={**WEEKDAY, "weeks_after": 9})), id="weeks-after-9"),
+    pytest.param(
+        _doc(_exact(day={**WEEKDAY, "week_offset": 1, "weeks_after": 1})),
+        id="weeks-after-with-week-offset",
+    ),
+    pytest.param(_doc(_exact(day={**DATE, "weeks_after": 1})), id="weeks-after-on-a-date"),
+    pytest.param(
+        _doc(_exact(day=day_dict(type=DayType.TOMORROW.value, weeks_after=1))),
+        id="weeks-after-on-tomorrow",
+    ),
     pytest.param(_doc(_exact(day={**DATE, "month": 13})), id="month-13"),
     pytest.param(_doc(_exact(day={**DATE, "day": 32})), id="day-32"),
     pytest.param(_doc(_exact(day={**DATE, "day": 0})), id="day-0"),
@@ -183,6 +196,8 @@ def test_schema_is_strict() -> None:
     walk(EXTRACTION_JSON_SCHEMA)
 
     assert len(objects) >= 4  # noqa: PLR2004 - top, meeting, day, complaint
+    day_fields = EXTRACTION_JSON_SCHEMA["properties"]["meeting"]["properties"]["day"]["properties"]
+    assert set(day_fields) == {"type", "weekday", "week_offset", "day", "month", "weeks_after"}
     for node in objects:
         assert node["additionalProperties"] is False
         assert set(node["required"]) == set(node["properties"])
@@ -197,7 +212,7 @@ def test_schema_is_strict() -> None:
         assert frozenset(values) in enums, sorted(values)
 
 
-PROMPT_VERSION = 3  # 2: the day-field definitions; 3: the English prompt
+PROMPT_VERSION = 4  # 2: the day-field definitions; 3: the English prompt; 4: weeks_after
 
 
 def test_prompt_states_the_key_rules() -> None:
@@ -219,6 +234,15 @@ def test_prompt_defines_the_day_fields() -> None:
         "`day` and `month`",
     ):
         assert phrase in prompt, phrase
+
+
+def test_weeks_after_may_be_left_out() -> None:
+    day = day_dict(type=DayType.WEEKDAY.value, weekday=Weekday.FRIDAY.value)
+    del day["weeks_after"]
+
+    parsed = CallExtraction.model_validate(_doc(_exact(day=day)))
+
+    assert parsed.meeting.day.weeks_after is None
 
 
 def test_empty_extraction() -> None:

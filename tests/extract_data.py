@@ -34,6 +34,7 @@ def day_dict(**overrides: Any) -> dict[str, Any]:
         "week_offset": None,
         "day": None,
         "month": None,
+        "weeks_after": None,
     }
     return {**day, **overrides}
 

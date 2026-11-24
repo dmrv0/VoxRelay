@@ -42,7 +42,8 @@ def _weekday_span(intent: MeetingIntent, c: date) -> _Span:
     assert spec.weekday is not None  # noqa: S101 - guaranteed by DaySpec validation
     index = _WEEKDAYS[spec.weekday]
     if spec.week_offset is None:
-        return _single(c + timedelta(days=(index - c.weekday() - 1) % _DAYS_IN_WEEK + 1))
+        ahead = (index - c.weekday() - 1) % _DAYS_IN_WEEK + 1
+        return _single(c + timedelta(days=ahead, weeks=spec.weeks_after or 0))
     found = _monday(c) + timedelta(weeks=spec.week_offset, days=index)
     if found < c:  # a weekday of this week that has passed is the next one (PLAN section 8 rule 7)
         found += timedelta(weeks=1)

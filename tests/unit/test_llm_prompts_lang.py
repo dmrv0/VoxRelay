@@ -60,6 +60,9 @@ TURKISH_EXTRACTION_PROMPT: Final = (
 ENGLISH_EXTRACTION_RULES: Final = (
     "next Tuesday, this Tuesday or Tuesday alone is a bare weekday: `week_offset` null",
     "`week_offset` is 1 for Tuesday next week or next week Tuesday",
+    "`weeks_after` is 1 for a week on Tuesday, Tuesday week or a week from Tuesday",
+    "2 for a fortnight on Tuesday",
+    "`weeks_after` null otherwise",
     "`next_week` is next week without a weekday",
     "`day_after` is the day after tomorrow",
     "`this_week` is this week",
@@ -72,7 +75,7 @@ ENGLISH_EXTRACTION_RULES: Final = (
     "Use `part_of_day` for morning, noon, afternoon or evening",
     "one or two English sentences with no names or numbers",
 )
-EXTRACTOR_VERSION_WITH_ENGLISH = 3
+EXTRACTOR_VERSION_WITH_ENGLISH = 4  # 3: English prompt; 4: weeks_after
 
 
 def _names(recorder: Recorder) -> GroqNameDetector:
