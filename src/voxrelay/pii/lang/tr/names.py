@@ -21,7 +21,7 @@ Every regex here is bounded or anchored at a word start: a 100,000-letter token 
 """
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Final
 
 from voxrelay.pii.lang.tr.numbers import normalize_numbers
@@ -183,22 +183,68 @@ def _occurrences(text: str, folded: str, key: str) -> Iterable[tuple[int, int]]:
         start = folded.find(key, start + 1)
 
 
-def _overlaps(start: int, end: int, spans: Iterable[Span]) -> bool:
-    return any(start < span.end and span.start < end for span in spans)
+class _Beside:
+    """Whether a calendar-word occurrence (raw) stands right next to a title or a masked name.
+
+    Called on the occurrences in text order; each one it accepts counts as a masked name for the
+    ones after it (`Pazar Pazar`). Masked names are kept as sets of their ends and starts, and
+    only the whitespace run on each side of the word is read, so many occurrences cost linear
+    time, not occurrences times names.
+    """
+
+    def __init__(self, text: str, spans: Iterable[Span]) -> None:
+        names = [span for span in spans if span.type is PiiType.NAME]
+        self._text = text
+        self._ends = {span.end for span in names}
+        self._starts = {span.start for span in names}
+
+    def __call__(self, start: int, end: int) -> bool:
+        if not self._beside(start, end):
+            return False
+        self._ends.add(end)
+        self._starts.add(start)
+        return True
+
+    def _beside(self, start: int, end: int) -> bool:
+        text = self._text
+        before = _BEFORE_WORD_RE.search(text[max(0, start - _NEIGHBOUR_CHARS) : start])
+        after = _AFTER_WORD_RE.match(text[end : end + _NEIGHBOUR_CHARS])
+        for neighbour in (before, after):
+            if neighbour is not None and tr_casefold(neighbour.group(1)) in HONORIFICS:
+                return True
+        gap_start, gap_end = start, end
+        while gap_start > 0 and text[gap_start - 1].isspace():
+            gap_start -= 1
+        while gap_end < len(text) and text[gap_end].isspace():
+            gap_end += 1
+        return any(index in self._ends for index in range(gap_start, start)) or any(
+            index in self._starts for index in range(end + 1, gap_end + 1)
+        )
 
 
-def _beside_a_name(text: str, start: int, end: int, names: Sequence[Span]) -> bool:
-    """True if the word at `[start, end)` (raw) stands right next to a title or a masked name."""
-    before = _BEFORE_WORD_RE.search(text[max(0, start - _NEIGHBOUR_CHARS) : start])
-    after = _AFTER_WORD_RE.match(text[end : end + _NEIGHBOUR_CHARS])
-    for neighbour in (before, after):
-        if neighbour is not None and tr_casefold(neighbour.group(1)) in HONORIFICS:
-            return True
-    return any(
-        (span.end <= start and text[span.end : start].isspace())
-        or (span.start >= end and text[end : span.start].isspace())
-        for span in names
-    )
+def _free(
+    found: Iterable[tuple[int, int]],
+    blockers: Iterable[Span],
+    accept: Callable[[int, int], bool] | None = None,
+) -> list[tuple[int, int]]:
+    """The occurrences (in text order) that overlap no blocker and no occurrence kept before
+    them, and that `accept` (if given) takes.
+
+    One walk over both sorted lists: `reach` is the furthest end of anything that starts before
+    the current occurrence ends, so many occurrences cost `n log n`, not `n * m`.
+    """
+    ordered = sorted((span.start, span.end) for span in blockers)
+    kept: list[tuple[int, int]] = []
+    index = 0
+    reach = -1
+    for start, end in found:
+        while index < len(ordered) and ordered[index][0] < end:
+            reach = max(reach, ordered[index][1])
+            index += 1
+        if reach <= start and (accept is None or accept(start, end)):
+            kept.append((start, end))
+            reach = end
+    return kept
 
 
 def _raw_occurrences(norm: Normalized, folded: str, key: str) -> list[tuple[int, int]]:
@@ -211,7 +257,7 @@ def name_spans(
     """Every occurrence of every name, longest first; none overlaps another or `exclude`.
 
     Names are looked up on the detection copy and mapped back to raw offsets. A calendar word
-    comes last and only counts next to a title or a name part (`_beside_a_name`).
+    comes last and only counts next to a title or a name part (`_Beside`).
     """
     norm = normalize_numbers(text, words=False)
     folded = ascii_fold(norm.text)
@@ -220,12 +266,8 @@ def name_spans(
     calendar = [key for key in ordered if key in _CALENDAR_FOLDED]
     taken: list[Span] = []
     for key in [key for key in ordered if key not in _CALENDAR_FOLDED] + calendar:
-        for start, end in _raw_occurrences(norm, folded, key):
-            if _overlaps(start, end, [*exclude, *taken]):
-                continue
-            if key in _CALENDAR_FOLDED:
-                known = [span for span in [*exclude, *taken] if span.type is PiiType.NAME]
-                if not _beside_a_name(text, start, end, known):
-                    continue
-            taken.append(Span(start, end, PiiType.NAME, detector))
+        blockers = [*exclude, *taken]
+        accept = _Beside(text, blockers) if key in _CALENDAR_FOLDED else None
+        found = _free(_raw_occurrences(norm, folded, key), blockers, accept)
+        taken.extend(Span(start, end, PiiType.NAME, detector) for start, end in found)
     return tuple(sorted(taken))
