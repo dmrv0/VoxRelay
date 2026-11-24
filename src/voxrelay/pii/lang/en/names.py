@@ -15,11 +15,12 @@ Patterns come in two strengths. Strong (masked wherever the name occurs): `my na
 or stand between name parts: `my name is, uh, Kevin uh Smith`; `Smith, John Smith` repeats the
 name; after `my name is` and `name's` a lower-case run counts too, up to a function word), a
 title before the name (`Mr`, `Dr.`, `Madam`, ...), `X speaking` (then punctuation or
-`how|from|here`), `speaking|talk(ing) with|to X`, `call me X`, `it's X from|here|calling|speaking`
-and `this is X` either at a sentence start or followed by punctuation or
-`speaking|calling|from|here|with|at|on`. Weak (that occurrence only, unless a strong pattern or the
-LLM also named it): `I'm X`, `I am X`, `it's X`, `this is X` elsewhere, and
-`hi|hello|hey|bye|thanks|thank you|cheers, X`. Up to three capitalised words follow a trigger
+`how|from|here`), `speaking|talk(ing) with|to X`, `call me X`, a relation word after a
+possessive (`my wife X`, `our son X`, `her mother-in-law X`, `my colleague, X`),
+`it's X from|here|calling|speaking` and `this is X` either at a sentence start or followed by
+punctuation or `speaking|calling|from|here|with|at|on`. Weak (that occurrence only, unless a
+strong pattern or the LLM also named it): `I'm X`, `I am X`, `it's X`, `this is X` elsewhere,
+and `hi|hello|hey|bye|thanks|thank you|cheers, X`. Up to three capitalised words follow a trigger
 (`Mary Ann Okafor`); a hyphen or apostrophe name (`Smith-Jones`, `O'Brien`) gives the whole and its
 parts, and a name with a `NOT_NAMES` part is no name.
 
@@ -151,6 +152,12 @@ _CUE: Final = (
     r"|name(?:'s|\s+is))"
 )
 _TITLES: Final = "mrs|mr|ms|miss|mx|dr|sir|madam|madame|mister|doctor|professor|prof|dame|lord|lady"
+_RELATIONS: Final = (
+    "wife|husband|partner|spouse|fiance|fiancee|boyfriend|girlfriend|son|daughter|child|kid"
+    "|mum|mom|mother|dad|father|brother|sister|grandson|granddaughter|grandmother|grandfather"
+    "|grandma|grandpa|nan|uncle|aunt|auntie|cousin|nephew|niece|friend|colleague|boss|manager"
+    "|neighbour|neighbor|flatmate|roommate|carer|landlord|landlady|tenant"
+)
 _NAME_CUE: Final = re.compile(rf"{_CUE}{_LEAD}{_RUN}")
 _LOWER_CUE: Final = re.compile(rf"\b(?:my\s+name(?:'s|\s+is)|name's){_LEAD}{_RUN}")
 _REPEAT: Final = re.compile(rf",\s+{_RUN}")  # `Smith, John Smith`
@@ -158,6 +165,7 @@ _STRONG: Final = (
     re.compile(rf"\b(?:{_TITLES})\b\.?\s+{_RUN}"),
     re.compile(rf"\b(?:speak|speaking|spoke|spoken|talk|talking|talked)\s+(?:with|to)\s+{_RUN}"),
     re.compile(rf"\bcall\s+me\s+{_RUN}"),
+    re.compile(rf"\b(?:my|our|his|her|their|your)\s+(?:{_RELATIONS})s?(?:-in-law)?,?\s+{_RUN}"),
 )
 _SPEAKING: Final = re.compile(
     rf"(?<![\w'-])(?:{_W}\s+)?{_W}\s+speaking\b(?=\s*(?:[,.!?;:]|\Z)|\s+(?:how|from|here)\b)"

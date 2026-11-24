@@ -34,7 +34,7 @@ from voxrelay.stt.clean import SourceText
 
 # Bump when detection changes in a way stored rows should pick up: the mask step masks a
 # transcript again when its stored version differs (NULL, from before versioning, always does).
-MASKER_VERSION: Final = 6  # 6: language packs (the English pack, SSN, NINO, POSTCODE)
+MASKER_VERSION: Final = 7  # 7: English names after a relation word (`my wife X`)
 MAX_CHUNK_CHARS: Final = 6000
 CHUNK_OVERLAP_CHARS: Final = 200
 MAX_ROUNDS: Final = 3

@@ -75,6 +75,9 @@ CASES: Final = (
     ("strong_spans", "my name is April Ab, "),
     ("strong_spans", "My name is O'Brien. I'm OBrien. "),
     ("fold", "\u00e9"),
+    ("find_patterns", "my wife, "),
+    ("find_patterns", "my mother-in-law Ab "),
+    ("mask_text", "my son Ab. Ab. "),
 )
 
 

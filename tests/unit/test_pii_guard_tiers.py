@@ -43,8 +43,8 @@ def _stable(text: str) -> None:
     verify_masked(text, YEAR, pack=TURKISH)
 
 
-def test_the_masker_version_is_5() -> None:
-    assert MASKER_VERSION == 6  # noqa: PLR2004
+def test_the_masker_version_is_7() -> None:
+    assert MASKER_VERSION == 7  # noqa: PLR2004
 
 
 # ---------------------------------------------------------------------------------------------
