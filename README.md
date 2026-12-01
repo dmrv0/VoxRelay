@@ -12,10 +12,9 @@ transcribe  →  mask  →  extract  →  crm_sync
 It is built for Turkish and English calls (masking of Turkish ID numbers, IBANs, US/UK phone
 numbers, cards, SSNs, UK National Insurance numbers and postcodes, spoken numbers and e-mail
 addresses; dates like "haftaya salı saat dörtte" or "next Tuesday at 4 pm"), multi-tenant from
-the start, and made
-so that no recording is ever lost: every call moves through a Postgres-backed queue, each step's
-result is stored before the next starts, and a failed call can be reprocessed from the step where
-it failed.
+the start, and made so that no recording is ever lost: every call moves through a Postgres-backed
+queue, each step's result is stored before the next starts, and a failed call can be reprocessed
+from the step where it failed.
 
 ## Quick start (offline demo, no key needed)
 
@@ -76,7 +75,9 @@ switching to real providers.
 
    `language` picks the rules: `tr` or `en` (`en-US`, `en-GB` work too); any other language
    fails visibly instead of being masked with the wrong rules. `recorded_at` matters: "yarın" or
-   "next Tuesday" is resolved against the time of the call, never against today. Then point VoxRelay at it in `.env`:
+   "next Tuesday" is resolved against the time of the call, never against today. `tenant_id`
+   must be a tenant that exists: `demo` or `acme` out of the box (there is no command to add one
+   yet). Then point VoxRelay at it in `.env`:
 
    ```bash
    MANIFEST_PATH=/path/to/calls/manifest.json
@@ -162,15 +163,16 @@ with an empty env file (stop the main stack first so ports 8080 and 8000 are fre
 Everything is an environment variable; [`.env.example`](.env.example) lists them all. The ones
 you are likely to set: `GROQ_API_KEY`, `MANIFEST_PATH`, `RECORDINGS_DIR`, `CRM_BASE_URL`,
 `STT_PROVIDER` (`groq`, `local`, `fake`), `LLM_PROVIDER` (`groq`, `fake`, `demo`; `demo` only
-with `STT_PROVIDER=fake`), `LLM_MODEL` (default `openai/gpt-oss-120b`), `LOG_LEVEL`.
+with `STT_PROVIDER=fake`), `LLM_MODEL` (default `openai/gpt-oss-120b`), `LOCAL_WHISPER_MODEL`
+(default `small`; `medium` is more accurate but much slower on a CPU), `LOG_LEVEL`.
 
 ## Limits
 
 - Turkish and English only. English was built and tested on synthetic calls (and fictional
   calls from `scripts/make_tts_calls.py`, macOS `say`), not on real recordings yet.
 - English: "next Tuesday" is the coming Tuesday and "a week on Tuesday" the one a week after
-  it. A name said in passing is caught by rule after a relation word ("my wife Jenny"); others are left to the
-  name model. Times are in Europe/Istanbul.
+  it. A name said in passing is caught by rule after a relation word ("my wife Jenny"); others
+  are left to the name model. Times are in Europe/Istanbul.
 - The Groq free tier is rate-limited: 429s are waited out without using up a retry, but a large
   batch takes time.
 - Masking is rules plus a small model for names; it prefers over-masking to leaking, but no
